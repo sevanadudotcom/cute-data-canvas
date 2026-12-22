@@ -48,6 +48,10 @@ export const Route = createFileRoute("/about")({
               <li>Indicative fees, processing timelines and the responsible department.</li>
               <li>Direct links to the official application portal — we never sit in the middle.</li>
               <li>Help content on grievances, RTI and where to escalate.</li>
+              <li>
+                A politically neutral, privacy-first <a href="/civic-exchange">Civic Interaction Ecosystem</a>{" "}
+                connecting local civic needs, solution ideas, public consultations, authority routing, and statutory accountability.
+              </li>
             </ul>
           ),
         },

@@ -4,7 +4,7 @@ import type { ESevaService } from "@/types";
 const officialServices: ESevaService[] = officialServicesList;
 
 // ---------------------------------------------------------------
-// AI helper (Lovable AI Gateway)
+// AI helper (Lovable AI Gateway or Gemini API)
 // ---------------------------------------------------------------
 export async function generateText(params: {
   prompt: string;
@@ -13,155 +13,471 @@ export async function generateText(params: {
   maxTokens?: number;
   temperature?: number;
 }): Promise<string> {
-  const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) throw new Error("AI gateway is not configured");
+  const lovableKey = process.env["LOVABLE_API_KEY"];
+  if (lovableKey) {
+    const messages: { role: string; content: string }[] = [];
+    if (params.system) messages.push({ role: "system", content: params.system });
+    if (params.messages?.length) messages.push(...params.messages);
+    if (params.prompt) messages.push({ role: "user", content: params.prompt });
 
-  const messages: { role: string; content: string }[] = [];
-  if (params.system) messages.push({ role: "system", content: params.system });
-  if (params.messages?.length) messages.push(...params.messages);
-  if (params.prompt) messages.push({ role: "user", content: params.prompt });
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${lovableKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages,
+        max_tokens: params.maxTokens ?? 600,
+        temperature: params.temperature ?? 0.7,
+      }),
+    });
 
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages,
-      max_tokens: params.maxTokens ?? 600,
-      temperature: params.temperature ?? 0.7,
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`AI gateway error ${res.status}: ${await res.text()}`);
+    if (!res.ok) {
+      throw new Error(`AI gateway error ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    return data.choices?.[0]?.message?.content?.trim() ?? "";
   }
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  return data.choices?.[0]?.message?.content?.trim() ?? "";
+
+  const geminiKey = process.env["GEMINI_API_KEY"];
+  if (geminiKey) {
+    const contents: { role: "user" | "model"; parts: { text: string }[] }[] = [];
+    if (params.messages?.length) {
+      for (const m of params.messages) {
+        contents.push({
+          role: m.role === "assistant" ? "model" : "user",
+          parts: [{ text: m.content }],
+        });
+      }
+    }
+    if (params.prompt) {
+      contents.push({ role: "user", parts: [{ text: params.prompt }] });
+    }
+    const bodyPayload: Record<string, unknown> = {
+      contents,
+      generationConfig: {
+        maxOutputTokens: params.maxTokens ?? 600,
+        temperature: params.temperature ?? 0.7,
+      },
+    };
+    if (params.system) {
+      bodyPayload.systemInstruction = { parts: [{ text: params.system }] };
+    }
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Gemini error ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+  }
+
+  throw new Error("AI gateway is not configured");
 }
 
-async function sha256Hex(input: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+const LANGUAGE_FULL_NAMES: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  ta: "Tamil",
+  te: "Telugu",
+  bn: "Bengali",
+  mr: "Marathi",
+  gu: "Gujarati",
+  kn: "Kannada",
+  ml: "Malayalam",
+  pa: "Punjabi",
+  or: "Odia",
+};
+
+const serverTranslationCache = new Map<string, string>();
+const MAX_SERVER_TX_CACHE = 15000;
+
+function setServerCache(key: string, value: string) {
+  if (serverTranslationCache.size >= MAX_SERVER_TX_CACHE) {
+    const firstKey = serverTranslationCache.keys().next().value;
+    if (firstKey) serverTranslationCache.delete(firstKey);
+  }
+  serverTranslationCache.set(key, value);
+}
+
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+
+function cleanProviderLine(translated: string, original: string): string {
+  let out = translated.trim();
+  if (!out) return original;
+  // Odia / Indic endpoints occasionally append a trailing " |" delimiter
+  if (!original.trim().endsWith("|")) {
+    out = out.replace(/\s*\|+\s*$/, "").trim();
+  }
+  return out || original;
+}
+
+function isTranslatedSuccessfully(original: string, candidate: string): boolean {
+  const c = candidate.trim();
+  if (!c) return false;
+  const o = original.trim();
+  if (c === o && /[A-Za-z]{2,}/.test(o)) return false;
+  if (/MYMEMORY WARNING/i.test(c)) return false;
+  if (/QUERY LENGTH LIMIT EXCEEDED/i.test(c)) return false;
+  return true;
+}
+
+function extractClients5Text(data: unknown): string {
+  if (typeof data === "string") return data;
+  if (!Array.isArray(data)) return "";
+  // Shape 1: ["translated string"]
+  if (data.every((x) => typeof x === "string")) {
+    return (data as string[]).join("");
+  }
+  // Shape 2: [["translated...", "en"]]
+  if (
+    data.length > 0 &&
+    Array.isArray(data[0]) &&
+    typeof data[0][0] === "string" &&
+    !Array.isArray(data[0][0])
+  ) {
+    // Check if nested Google single shape [[[seg, orig], ...], ...]
+    return (data as unknown[][])
+      .map((item) => (Array.isArray(item) && typeof item[0] === "string" ? item[0] : ""))
+      .join("");
+  }
+  // Shape 3: [[[seg, orig], ...], null, "en"]
+  if (Array.isArray(data[0]) && Array.isArray(data[0][0])) {
+    return (data[0] as unknown[])
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
+      .join("");
+  }
+  return "";
+}
+
+async function fetchClients5SingleQuery(text: string, targetCode: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=${encodeURIComponent(targetCode)}&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": BROWSER_USER_AGENT,
+        Accept: "application/json, text/plain, */*",
+      },
+    });
+    if (!res.ok) throw new Error(`clients5 HTTP ${res.status}`);
+    const data = (await res.json()) as unknown;
+    return extractClients5Text(data);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchMyMemorySingleQuery(text: string, targetCode: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(`en|${targetCode}`)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { "User-Agent": BROWSER_USER_AGENT },
+    });
+    if (!res.ok) throw new Error(`mymemory HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      responseStatus?: number;
+      responseData?: { translatedText?: string };
+    };
+    if (data?.responseStatus && data.responseStatus !== 200) {
+      throw new Error(`mymemory status ${data.responseStatus}`);
+    }
+    return typeof data?.responseData?.translatedText === "string"
+      ? data.responseData.translatedText
+      : "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function translateBatchClients5(
+  items: string[],
+  targetCode: string,
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (items.length === 0) return out;
+
+  const singleLineItems: string[] = [];
+  const multiLineItems: string[] = [];
+  for (const item of items) {
+    if (/[\r\n]/.test(item.trim()) || item.length > 480) {
+      multiLineItems.push(item);
+    } else {
+      singleLineItems.push(item);
+    }
+  }
+
+  // Pack single-line strings into newline-delimited batches (~900 encoded chars or 14 items max)
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let currentLen = 0;
+  for (const item of singleLineItems) {
+    const cleanLine = item.replace(/[\r\n]+/g, " ").trim();
+    const itemLen = encodeURIComponent(cleanLine).length + 3;
+    if (current.length > 0 && (current.length >= 14 || currentLen + itemLen > 900)) {
+      chunks.push(current);
+      current = [];
+      currentLen = 0;
+    }
+    current.push(item);
+    currentLen += itemLen;
+  }
+  if (current.length > 0) chunks.push(current);
+
+  const BATCH_CONCURRENCY = 2;
+  for (let i = 0; i < chunks.length; i += BATCH_CONCURRENCY) {
+    const slice = chunks.slice(i, i + BATCH_CONCURRENCY);
+    await Promise.all(
+      slice.map(async (chunk) => {
+        try {
+          const normalizedInputs = chunk.map((s) => s.replace(/[\r\n]+/g, " ").trim());
+          const joined = normalizedInputs.join("\n");
+          const rawTranslated = await fetchClients5SingleQuery(joined, targetCode);
+          const lines = rawTranslated.split(/\r?\n/);
+          if (lines.length === chunk.length) {
+            chunk.forEach((orig, idx) => {
+              const cleaned = cleanProviderLine(lines[idx] ?? "", orig);
+              if (isTranslatedSuccessfully(orig, cleaned)) {
+                out[orig] = cleaned;
+              }
+            });
+          } else if (chunk.length > 1) {
+            // Line alignment shifted: retry each item individually via clients5
+            for (const orig of chunk) {
+              try {
+                const single = await fetchClients5SingleQuery(orig, targetCode);
+                const cleaned = cleanProviderLine(single, orig);
+                if (isTranslatedSuccessfully(orig, cleaned)) {
+                  out[orig] = cleaned;
+                }
+              } catch {
+                // Defer to Tier 2 MyMemory fallback
+              }
+            }
+          }
+        } catch {
+          // Defer to Tier 2 MyMemory fallback
+        }
+      }),
+    );
+  }
+
+  // Handle multi-line / long blocks individually so paragraph breaks stay intact
+  for (const orig of multiLineItems) {
+    try {
+      const single = await fetchClients5SingleQuery(orig, targetCode);
+      const cleaned = cleanProviderLine(single, orig);
+      if (isTranslatedSuccessfully(orig, cleaned)) {
+        out[orig] = cleaned;
+      }
+    } catch {
+      // Defer to Tier 2 fallback
+    }
+  }
+
+  return out;
+}
+
+async function translateBatchMyMemory(
+  items: string[],
+  targetCode: string,
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (items.length === 0) return out;
+
+  // MyMemory caps query size around ~500 chars; stay safely under ~400 URI-encoded chars per chunk
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let currentLen = 0;
+
+  for (const item of items) {
+    if (/[\r\n]/.test(item.trim()) || encodeURIComponent(item).length > 360) {
+      chunks.push([item]);
+      continue;
+    }
+    const cleanLine = item.replace(/[\r\n]+/g, " ").trim();
+    const itemLen = encodeURIComponent(cleanLine).length + 3;
+    if (current.length > 0 && (current.length >= 6 || currentLen + itemLen > 390)) {
+      chunks.push(current);
+      current = [];
+      currentLen = 0;
+    }
+    current.push(item);
+    currentLen += itemLen;
+  }
+  if (current.length > 0) chunks.push(current);
+
+  for (const chunk of chunks) {
+    if (chunk.length === 1) {
+      const orig = chunk[0];
+      if (/[\r\n]/.test(orig.trim()) && orig.length > 350) {
+        // Translate line-by-line for large multi-line blocks under MyMemory's 500-char limit
+        const subLines = orig.split("\n");
+        const translatedLines: string[] = [];
+        for (const sub of subLines) {
+          if (!sub.trim() || !/[A-Za-z]{2,}/.test(sub)) {
+            translatedLines.push(sub);
+            continue;
+          }
+          try {
+            const raw = await fetchMyMemorySingleQuery(sub.slice(0, 380), targetCode);
+            const cleaned = cleanProviderLine(raw, sub);
+            translatedLines.push(isTranslatedSuccessfully(sub, cleaned) ? cleaned : sub);
+          } catch {
+            translatedLines.push(sub);
+          }
+        }
+        const joined = translatedLines.join("\n");
+        if (isTranslatedSuccessfully(orig, joined)) {
+          out[orig] = joined;
+        }
+        continue;
+      }
+      try {
+        const raw = await fetchMyMemorySingleQuery(orig.slice(0, 380), targetCode);
+        const cleaned = cleanProviderLine(raw, orig);
+        if (isTranslatedSuccessfully(orig, cleaned)) {
+          out[orig] = cleaned;
+        }
+      } catch {
+        // Ignore and defer
+      }
+      continue;
+    }
+
+    try {
+      const joined = chunk.map((s) => s.replace(/[\r\n]+/g, " ").trim()).join("\n");
+      const raw = await fetchMyMemorySingleQuery(joined, targetCode);
+      const lines = raw.split(/\r?\n/);
+      if (lines.length === chunk.length) {
+        chunk.forEach((orig, idx) => {
+          const cleaned = cleanProviderLine(lines[idx] ?? "", orig);
+          if (isTranslatedSuccessfully(orig, cleaned)) {
+            out[orig] = cleaned;
+          }
+        });
+      } else {
+        for (const orig of chunk) {
+          try {
+            const single = await fetchMyMemorySingleQuery(orig, targetCode);
+            const cleaned = cleanProviderLine(single, orig);
+            if (isTranslatedSuccessfully(orig, cleaned)) {
+              out[orig] = cleaned;
+            }
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  return out;
+}
+
+export async function translateBatchTexts(
+  texts: string[],
+  targetLanguage: string,
+): Promise<Record<string, string>> {
+  const normalizedCode = targetLanguage.toLowerCase().trim();
+  const targetCode = LANGUAGE_FULL_NAMES[normalizedCode] ? normalizedCode : "en";
+  const result: Record<string, string> = {};
+  if (targetCode === "en" || texts.length === 0) {
+    for (const t of texts) result[t] = t;
+    return result;
+  }
+
+  const uncached: string[] = [];
+  for (const raw of texts) {
+    if (!raw || typeof raw !== "string") continue;
+    const cacheKey = `${targetCode}:${raw}`;
+    const cached = serverTranslationCache.get(cacheKey);
+    if (cached !== undefined && isTranslatedSuccessfully(raw, cached)) {
+      result[raw] = cached;
+    } else {
+      result[raw] = raw;
+      if (!uncached.includes(raw)) {
+        uncached.push(raw);
+      }
+    }
+  }
+
+  if (uncached.length === 0) return result;
+
+  // Tier 1: clients5 single-query batched translation (verified across all 10 Indic languages)
+  const tier1 = await translateBatchClients5(uncached, targetCode);
+  for (const [orig, tx] of Object.entries(tier1)) {
+    result[orig] = tx;
+    setServerCache(`${targetCode}:${orig}`, tx);
+  }
+
+  // Tier 2: MyMemory fallback for any remaining untranslated strings
+  const remainingAfterTier1 = uncached.filter(
+    (item) => !isTranslatedSuccessfully(item, result[item] || "") && /[A-Za-z]{2,}/.test(item),
+  );
+  if (remainingAfterTier1.length > 0) {
+    const tier2 = await translateBatchMyMemory(remainingAfterTier1, targetCode);
+    for (const [orig, tx] of Object.entries(tier2)) {
+      result[orig] = tx;
+      setServerCache(`${targetCode}:${orig}`, tx);
+    }
+  }
+
+  // Tier 3: Optional AI Gateway / Gemini LLM fallback when API key is configured
+  const targetName = LANGUAGE_FULL_NAMES[targetCode];
+  const stillEnglish = uncached.filter(
+    (item) => !isTranslatedSuccessfully(item, result[item] || "") && /[A-Za-z]{3,}/.test(item),
+  );
+  if (stillEnglish.length > 0 && (process.env["LOVABLE_API_KEY"] || process.env["GEMINI_API_KEY"])) {
+    try {
+      const rawJson = await generateText({
+        maxTokens: 1600,
+        temperature: 0.2,
+        prompt: `Translate every string in this JSON array into natural, accurate ${targetName} (keeping SewaNadu, numbers, .gov.in URLs intact). Return ONLY a valid JSON array of strings in the exact same order.\n\n${JSON.stringify(stillEnglish)}`,
+      });
+      const cleaned = rawJson.replace(/```json/g, "").replace(/```/g, "").trim();
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed) && parsed.length === stillEnglish.length) {
+        stillEnglish.forEach((orig, idx) => {
+          const val = typeof parsed[idx] === "string" ? parsed[idx].trim() : "";
+          if (isTranslatedSuccessfully(orig, val)) {
+            result[orig] = val;
+            setServerCache(`${targetCode}:${orig}`, val);
+          }
+        });
+      }
+    } catch {
+      // Keep existing values if LLM fallback fails
+    }
+  }
+
+  return result;
 }
 
 // ---------------------------------------------------------------
-// In-memory demo collections (simulation data, not real records)
+// Read-only public policy reference bulletins (no PII, no submissions)
 // ---------------------------------------------------------------
-let serviceApplications: any[] = [
-  {
-    id: "app-default-1",
-    serviceId: "revenue-income",
-    serviceName: "e-Pramaan Revenue Caste & Income Certificate",
-    arn: "ARN-2026-984210",
-    applicantName: "Shahrukh Khan",
-    aadhaarNumber: "XXXX-XXXX-3780",
-    state: "Karnataka",
-    submissionDate: "2026-06-11T12:00:00Z",
-    status: "APPROVED",
-    comments:
-      "Verified against State Revenue ledger by Tehsildar Indiranagar on 2026-06-12.",
-    formData: {
-      fatherName: "K. Khan",
-      educationQuota: "Yes",
-      declaredIncome: "₹3,50,000",
-      casteCategory: "General / EWS",
-    },
-    approvedDate: "2026-06-12T16:45:00Z",
-  },
-  {
-    id: "app-default-2",
-    serviceId: "uidai-aadhaar",
-    serviceName: "Aadhaar Demographic Update & Address Change",
-    arn: "ARN-2026-441029",
-    applicantName: "Shahrukh Khan",
-    aadhaarNumber: "XXXX-XXXX-3780",
-    state: "Karnataka",
-    submissionDate: "2026-06-12T19:30:00Z",
-    status: "UNDER_VERIFICATION",
-    comments:
-      "In process. Police Verification clearance and regional UIDAI nodal approval pending.",
-    formData: {
-      requestedChange: "Address Update",
-      newAddress: "Flat 401, Sapphire Palms, Indiranagar, Bengaluru, 560038",
-    },
-  },
-];
-
-let grievanceList: any[] = [
-  {
-    id: "grievance-1",
-    department: "Unique Identification Authority of India (UIDAI)",
-    serviceAffected: "Biometric Enrollment Delays",
-    refNumber: "CPG-UIDAI-2026-8941",
-    subject:
-      "Aadhaar center at Indiranagar postal house charging hidden convenience fees",
-    description:
-      "The appointed executive is demanding ₹150 for scanning thumb impressions whereas the official regulatory circular states biometric update holds standard ₹50 service pricing. Citizen service charter needs close enforcement.",
-    stateOfGrievance: "Karnataka",
-    status: "RESOLVED",
-    dateFiled: "2026-06-10",
-    officialReply:
-      "Dear Applicant, an inspection was carried out at India Post Office, Indiranagar Branch on 2026-06-11. General notice issued to the vendor desk. Standard UIDAI fee rates have been strictly displayed on prominent billboard banners. Overcharged amount will be processed for refund where relevant credentials support it. Thank you for utilizing CPGRAMS portal.",
-    replyDate: "2026-06-12",
-  },
-  {
-    id: "grievance-2",
-    department: "Ministry of Road Transport & Highways",
-    serviceAffected: "National Highways & Regional Tolls",
-    refNumber: "CPG-MORTH-2026-1205",
-    subject:
-      "Excessive queuing at NH-44 Devanahalli toll gate due to slow Fastag reader",
-    description:
-      "The digital Fastag RFID scanners at the left-side lanes fail frequently, creating 45-minute bottlenecks for commuters connecting to Bangalore International Airport. It compromises highway service-level metrics.",
-    stateOfGrievance: "Karnataka",
-    status: "LODGED",
-    dateFiled: "2026-06-12",
-  },
-];
-
-let digiLockerVault: any[] = [
-  {
-    id: "dl-card-1",
-    docType: "AADHAAR",
-    docNumber: "XXXX-XXXX-3780",
-    holderName: "Shahrukh Khan",
-    issueDate: "2026-01-10",
-    digitalSignature: "SHA256:UIDAI-SIG-f8a4cd399e2",
-    qrCodeText:
-      "Digital India Verifiable Aadhaar: Holder: Shahrukh Khan, Year: 1995, Mobile Ref: XXXX-XX-55",
-    data: {
-      gender: "Male",
-      fatherName: "K. Khan",
-      dateOfBirth: "15-08-1995",
-      address: "B-42, Defence Colony, New Delhi - 110024",
-    },
-  },
-  {
-    id: "dl-card-2",
-    docType: "PAN",
-    docNumber: "APYPK3780P",
-    holderName: "Shahrukh Khan",
-    issueDate: "2026-03-05",
-    digitalSignature: "HMAC-INCOMETAX-330a61ef",
-    qrCodeText: "PAN-APYPK3780P-HOLDER:SHAHRUKH-KHAN-DOB:15/08/1995",
-    data: {
-      category: "Individual",
-      issuingAuthority: "NSDL / Tax Dept of India",
-      panStatus: "Active Verified",
-    },
-  },
-];
-
-const portalFeedbackList: any[] = [];
-const serviceIssuesList: any[] = [];
-
 interface DiscussionComment {
   id: string;
   commenterName: string;
@@ -190,23 +506,17 @@ const citizenDiscussions: DiscussionThread[] = [
     title: "Karnataka New Ration Card (e-Ration) Biometric Update Exemption",
     policyArea: "WELFARE",
     content:
-      "Under the new civil supplies food directive, elderly citizens above 75 years are now exempted from mandatory bi-annual biometric profile verification. They can instead opt for mobile Aadhaar OTP authentication starting next Monday.",
-    postedBy: "Rajesh Kumar",
-    profileStatus: "Aadhaar Verified",
-    verificationCount: 5,
-    verifiedCitizens: [
-      "Shahrukh Khan",
-      "Vijay Patil",
-      "Ananya Sharma",
-      "Amit Shah",
-      "Narendra Modi",
-    ],
+      "Under the revised civil supplies directive, senior citizens above 75 years are exempted from mandatory bi-annual biometric verification and may authenticate via alternative verification at designated centers.",
+    postedBy: "Public Policy Circular",
+    profileStatus: "Official SLA Reference",
+    verificationCount: 0,
+    verifiedCitizens: [],
     comments: [
       {
         id: "c-1-1",
-        commenterName: "Vijay Patil",
-        commenterStatus: "Aadhaar Verified",
-        text: "This is a huge relief for my grandfather. We confirmed it at our local e-Seva center yesterday.",
+        commenterName: "Citizen Helpdesk Note",
+        commenterStatus: "Verification Desk",
+        text: "Available across regional e-Seva and food civil supplies counters upon senior citizen ID presentation.",
         timestamp: "2026-06-22T14:30:00Z",
       },
     ],
@@ -215,20 +525,20 @@ const citizenDiscussions: DiscussionThread[] = [
   },
   {
     id: "thread-2",
-    title: "Driving Licence Renewal Timeline Extended to 45 Days",
+    title: "Driving Licence Renewal Timeline & Grace Period Guidelines",
     policyArea: "LAND",
     content:
-      "The regional transport department has reportedly extended the grace period for DL renewal from 30 days to 45 days after expiry without fine penalty. Requesting anyone who renewed today to verify if the server fee waiver is live.",
-    postedBy: "Amrita Sen",
-    profileStatus: "Aadhaar Verified",
-    verificationCount: 2,
-    verifiedCitizens: ["Ramesh Shashtri", "Divya Teja"],
+      "State transport portals highlight standard licence renewal grace periods and contactless Aadhaar-linked renewal options on Sarathi Parivahan without extra agent surcharges.",
+    postedBy: "Transport Guidance Note",
+    profileStatus: "Parivahan Advisory",
+    verificationCount: 0,
+    verifiedCitizens: [],
     comments: [
       {
         id: "c-2-1",
-        commenterName: "Ramesh Shashtri",
-        commenterStatus: "Unverified Citizen",
-        text: "I just checked the Sarathi portal, and it still shows the old 30-day prompt. Has anyone else verified?",
+        commenterName: "Portal Advisory",
+        commenterStatus: "Reference Note",
+        text: "Always verify current state-specific renewal grace periods and fee schedules directly on sarathi.parivahan.gov.in.",
         timestamp: "2026-06-23T08:15:00Z",
       },
     ],
@@ -251,283 +561,59 @@ export async function handleESevaRequest(request: Request): Promise<Response> {
   const path = url.pathname.replace(/^\/api\/public\/eseva/, "").replace(/\/$/, "");
   const method = request.method.toUpperCase();
   const body: any =
-    method === "GET" || method === "DELETE"
-      ? {}
-      : await request.json().catch(() => ({}));
+    method === "GET" || method === "DELETE" ? {} : await request.json().catch(() => ({}));
 
   // 1. Services
   if (path === "/services" && method === "GET") return json(officialServices);
 
-  // 2. Applications
-  if (path === "/applications" && method === "GET") return json(serviceApplications);
-
-  // 3. Apply
-  if (path === "/apply" && method === "POST") {
-    const { serviceId, applicantName, aadhaarNumber, state, formData } = body;
-    if (!serviceId || !applicantName || !aadhaarNumber) {
-      return json(
-        { error: "Missing required fields (serviceId, applicantName, aadhaarNumber)." },
-        400,
-      );
-    }
-    const selectedService = officialServices.find((s) => s.id === serviceId);
-    if (!selectedService) return json({ error: "Service configuration not found." }, 404);
-
-    const randomARN = "ARN-2026-" + Math.floor(100000 + Math.random() * 900000);
-    const isInstant =
-      selectedService.category === "HEALTH" || selectedService.category === "LABOUR";
-    const finalStatus = isInstant ? "APPROVED" : "SUBMITTED";
-    const defaultComments = isInstant
-      ? "Digitally verified using instant biometric e-KYC. Credential dispatched to your DigiLocker."
-      : "Application logged successfully. District revenue officer assigned for desk audit of supplementary documents.";
-
-    const newApp = {
-      id: "app-" + Date.now(),
-      serviceId: selectedService.id,
-      serviceName: selectedService.title,
-      arn: randomARN,
-      applicantName,
-      aadhaarNumber: `XXXX-XXXX-${String(aadhaarNumber).slice(-4) || "0000"}`,
-      state,
-      submissionDate: new Date().toISOString(),
-      status: finalStatus,
-      comments: defaultComments,
-      formData: formData || {},
-      approvedDate: isInstant ? new Date().toISOString() : undefined,
-    };
-    serviceApplications.unshift(newApp);
-
-    if (finalStatus === "APPROVED") {
-      let cardType = "AADHAAR";
-      let formattedDocNumber = "XXXX-XXXX-" + Math.floor(1000 + Math.random() * 9000);
-      if (selectedService.id === "mohfw-abha") {
-        cardType = "ABHA_HEALTH";
-        formattedDocNumber = `91-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
-      } else if (selectedService.id === "mole-eshram") {
-        cardType = "E_SHRAM";
-        formattedDocNumber = `UAN-${Math.floor(100000000000 + Math.random() * 900000000000)}`;
-      }
-      const digitalToken = (await sha256Hex(JSON.stringify(newApp))).slice(0, 24);
-      digiLockerVault.unshift({
-        id: "dl-card-" + Date.now(),
-        docType: cardType,
-        docNumber: formattedDocNumber,
-        holderName: applicantName,
-        issueDate: new Date().toISOString().split("T")[0],
-        digitalSignature: `SHA256:GOI-SIG-${digitalToken.toUpperCase()}`,
-        qrCodeText: `e-Seva National Verifiable Document: Type: ${cardType}, Holder: ${applicantName}, Ref: ${randomARN}`,
-        data: {
-          registeredState: state,
-          issueChannel: "Pradhan Mantri National e-Seva Console",
-          ...formData,
-        },
-      });
-    }
-
-    return json({
-      success: true,
-      application: newApp,
-      toastMessage: isInstant
-        ? `Success! Digital Document instantly verified and linked in your DigiLocker locker.`
-        : `Application Registered! Reference Code: ${randomARN}. Track status at the dispatch dashboard.`,
-    });
-  }
-
-  // 4. Admin approve
-  if (path === "/admin/approve" && method === "POST") {
-    const appItem = serviceApplications.find((a) => a.id === body.appId);
-    if (!appItem) return json({ error: "Application tracking data not found." }, 404);
-
-    appItem.status = "APPROVED";
-    appItem.approvedDate = new Date().toISOString();
-    appItem.comments =
-      "Approved by Sub-Divisional Officer. Security digital certificates signed on blockchain vault.";
-
-    let docTypeToAssign = "INCOME_CERT";
-    let genNo = `CERT-${Math.floor(10000 + Math.random() * 90000)}`;
-    if (appItem.serviceId === "nsdl-pan") {
-      docTypeToAssign = "PAN";
-      genNo = `PAN-${Math.floor(100000 + Math.random() * 900000)}P`;
-    } else if (appItem.serviceId === "uidai-aadhaar") {
-      docTypeToAssign = "AADHAAR";
-      genNo = `XXXX-XXXX-${Math.floor(1000 + Math.random() * 9000)}`;
-    }
-
-    const digitalToken = (await sha256Hex(JSON.stringify(appItem))).slice(0, 20);
-    const newDoc = {
-      id: "dl-card-" + Date.now(),
-      docType: docTypeToAssign,
-      docNumber: genNo,
-      holderName: appItem.applicantName,
-      issueDate: new Date().toISOString().split("T")[0],
-      digitalSignature: `SHA256:GOI-CERT-${digitalToken.toUpperCase()}`,
-      qrCodeText: `e-Seva Certificate Service APPROVED: Holder: ${appItem.applicantName}, Document Ref: ${appItem.arn}`,
-      data: {
-        registeredState: appItem.state,
-        issueAuthority: "Tahsildar Digital Sign Registry",
-        issuedVia: "Rashtriya E-Seva Portal System",
-      },
-    };
-    digiLockerVault.unshift(newDoc);
-    return json({ success: true, application: appItem, docCreated: newDoc });
-  }
-
-  // 5/6. DigiLocker
-  if (path === "/digilocker" && method === "GET") return json(digiLockerVault);
-  if (path.startsWith("/digilocker/") && method === "DELETE") {
-    const id = path.split("/")[2];
-    digiLockerVault = digiLockerVault.filter((doc) => doc.id !== id);
-    return json({ success: true, idDeleted: id });
-  }
-
-  // 7. Grievances
-  if (path === "/grievances" && method === "GET") return json(grievanceList);
-
-  // 8. Lodge grievance
-  if (path === "/grievance/lodge" && method === "POST") {
-    const { department, serviceAffected, subject, description, stateOfGrievance } = body;
-    if (!department || !subject || !description) {
-      return json({ error: "Missing required grievance headers." }, 400);
-    }
-    const refNo = `CPG-${String(department)
-      .split(" ")
-      .slice(0, 2)
-      .map((w: string) => w.replace(/[^A-Za-z]/g, ""))
-      .join("")
-      .toUpperCase()}-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const newGrievance: any = {
-      id: "grievance-" + Date.now(),
-      department,
-      serviceAffected: serviceAffected || "General Administrative Efficiency",
-      refNumber: refNo,
-      subject,
-      description,
-      stateOfGrievance: stateOfGrievance || "Delhi",
-      status: "LODGED",
-      dateFiled: new Date().toISOString().split("T")[0],
-      officialReply: "",
-      replyDate: "",
-    };
-    grievanceList.unshift(newGrievance);
-
-    let replyText = "";
-    try {
-      replyText = await generateText({
-        maxTokens: 350,
-        temperature: 0.7,
-        prompt: `You are the appointed Chief Public Grievance Officer / Senior Nodal Officer for the Government of India department: "${department}".
-A citizen filed the following complaint on the central e-Seva portal.
-
-Subject: ${subject}
-Details: ${description}
-State Zone: ${stateOfGrievance}
-
-Please generate an official, bureaucratic official response in a structural government format. Keep the tone helpful, strictly professional, reassuring, and realistic about Indian civil administration. State specific actions being simulated (e.g. appointing a site inspector, investigating files, summoning service vendors, or correcting system databases). Keep response to maximum 100 words. DO NOT output any introduction. Start directly with the official reply body.`,
-      });
-    } catch {
-      replyText = "";
-    }
-    if (!replyText) {
-      replyText = `Dear Applicant, your grievance has been assigned to the Nodal Secretary, Office of ${department}. An administrative desk inspection is active for reference ${refNo}. Necessary actions inside the system logs will compile in 3-5 office working days. Respectfully, National Public Redressal Desk.`;
-    }
-
-    newGrievance.status = "RESOLVED";
-    newGrievance.officialReply = replyText;
-    newGrievance.replyDate = new Date().toISOString().split("T")[0];
-
-    return json({
-      success: true,
-      grievance: newGrievance,
-      toastMessage: `Grievance registered under ID: ${refNo}. Nodal Public Redressal Officer has immediately processed an official response!`,
-    });
-  }
-
-  // 8b. Feedback
-  if (path === "/feedback" && method === "POST") {
-    const { rating, comment } = body;
-    if (!rating || rating < 1 || rating > 5) {
-      return json({ error: "Please provide a valid rating between 1 and 5 stars." }, 400);
-    }
-    const feedbackEntry = {
-      id: "fb-" + Date.now(),
-      rating: Number(rating),
-      comment: comment?.trim() || "",
-      timestamp: new Date().toISOString(),
-    };
-    portalFeedbackList.push(feedbackEntry);
-    return json({
-      success: true,
-      message: "Feedback submitted successfully!",
-      feedback: feedbackEntry,
-    });
-  }
-
-  // 8b-1. Translate
+  // 2. Translate single or batch
   if (path === "/translate" && method === "POST") {
     const { text, targetLanguage } = body;
     if (!text || !targetLanguage) {
-      return json(
-        { error: "Missing required translation fields: text, targetLanguage." },
-        400,
-      );
+      return json({ error: "Missing required translation fields: text, targetLanguage." }, 400);
     }
     try {
-      const translatedText =
-        (await generateText({
-          maxTokens: 400,
-          temperature: 0.3,
-          prompt: `You are a professional, high-fidelity administrative translator for Digital India services.
-Please translate the following official citizen service description into ${targetLanguage}.
-Ensure perfect technical and governmental vocabulary matches, maintaining the exact meaning, tone, and brevity of the original text.
-
-CRITICAL: Return ONLY the raw translated text. Do NOT include any introductions, preamble, explanations, conversational filler, markdown formatting, or surrounding quotes.
-
-Original text:
-"${text}"`,
-        })) || text;
-      return json({ success: true, translatedText });
+      const targetKey =
+        Object.entries(LANGUAGE_FULL_NAMES).find(
+          ([code, name]) =>
+            code === String(targetLanguage).toLowerCase() ||
+            name.toLowerCase() === String(targetLanguage).toLowerCase(),
+        )?.[0] || "hi";
+      const map = await translateBatchTexts([String(text)], targetKey);
+      return json({ success: true, translatedText: map[String(text)] || text });
     } catch (err: any) {
       return json({ error: "Translation failed: " + (err?.message || err) }, 500);
     }
   }
 
-  // 8b-2. Report an issue
-  if (path === "/report" && method === "POST") {
-    const { serviceId, serviceTitle, issueType, details, email } = body;
-    if (!serviceId || !issueType || !details) {
-      return json(
-        { error: "Missing required fields: serviceId, issueType, details." },
-        400,
-      );
+  if (path === "/translate-batch" && method === "POST") {
+    const { texts, targetLanguage } = body;
+    if (!Array.isArray(texts) || !targetLanguage) {
+      return json({ error: "Missing required fields: texts[], targetLanguage." }, 400);
     }
-    const newReport = {
-      id: "report-" + Date.now(),
-      serviceId,
-      serviceTitle: serviceTitle || "Government Service Outpost",
-      issueType,
-      details: String(details).trim(),
-      email: email || "anonymous-citizen",
-      timestamp: new Date().toISOString(),
-    };
-    serviceIssuesList.unshift(newReport);
-    return json({
-      success: true,
-      message:
-        "The report has been securely registered. Our developer team will inspect this service outpost details. Thank you!",
-      report: newReport,
-    });
+    const cleanTexts = texts
+      .filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0)
+      .slice(0, 60);
+    try {
+      const translations = await translateBatchTexts(cleanTexts, String(targetLanguage));
+      return json({ success: true, targetLanguage, translations });
+    } catch (err: any) {
+      return json({ error: "Batch translation failed: " + (err?.message || err) }, 500);
+    }
   }
 
   // 8c. State governance news
   if (path === "/news" && method === "GET") {
     const stateName = url.searchParams.get("state") || "Karnataka";
+    const langCode = (url.searchParams.get("lang") || "en").toLowerCase();
+    const targetLangName = LANGUAGE_FULL_NAMES[langCode] || "English";
     try {
       const raw = await generateText({
         maxTokens: 900,
         temperature: 0.8,
         prompt: `You are an expert on local government policies, citizen schemes, and administrative updates in India.
 Generate exactly 3 realistic local governance news updates, welfare schemes, or municipal policy announcements for the state of ${stateName}, India, set specifically in the current year 2026. Make the updates highly specific to ${stateName}.
+IMPORTANT: Write all headline, summary, date, category, and impact values in natural, accurate ${targetLangName}.
 Provide the response as a strict JSON array of objects. Each object MUST have:
 1. "headline" (string, max 80 characters)
 2. "summary" (string, max 160 characters)
@@ -537,7 +623,10 @@ Provide the response as a strict JSON array of objects. Each object MUST have:
 
 Do NOT include markdown code blocks, conversational text or backticks. Output only valid JSON.`,
       });
-      const cleaned = raw.replace(/```json/g, "").replace(/```/g, "").trim();
+      const cleaned = raw
+        .replace(/```json/g, "")
+        .replace(/```/g, "")
+        .trim();
       const newsList = JSON.parse(cleaned);
       return json({
         success: true,
@@ -550,32 +639,53 @@ Do NOT include markdown code blocks, conversational text or backticks. Output on
         fallbackUsed: false,
       });
     } catch {
+      const baseNews = [
+        {
+          headline: `${stateName} Administration Elevates e-Seva Outpost Digitalization`,
+          summary: `Under the regional digital empowerment act, state administrative centers are linked with unified citizen single-window registration systems.`,
+          date: "June 12, 2026",
+          category: "Digital",
+          impact: "Directly minimizing certificate queue bottlenecks",
+        },
+        {
+          headline: `New State Rural Welfare and Farmer Grants Activated`,
+          summary: `Cabinet approves immediate budget layout adjustments directing funds directly into DBT bank accounts using linked Aadhaar IDs.`,
+          date: "June 10, 2026",
+          category: "Welfare",
+          impact: "Targeting thousands of agrarian families",
+        },
+        {
+          headline: `Citizen Redressal Charter Enforces Strict SLA Timelines`,
+          summary: `Department secretaries issued instructions enforcing a 48-hour completion SLA check on standard revenue grievances.`,
+          date: "June 08, 2026",
+          category: "Governance",
+          impact: "Benefitting rural citizen grievances",
+        },
+      ];
+
+      let localizedNews = baseNews;
+      if (langCode !== "en" && LANGUAGE_FULL_NAMES[langCode]) {
+        const allStrings = baseNews.flatMap((item) => [
+          item.headline,
+          item.summary,
+          item.date,
+          item.category,
+          item.impact,
+        ]);
+        const txMap = await translateBatchTexts(allStrings, langCode);
+        localizedNews = baseNews.map((item) => ({
+          headline: txMap[item.headline] || item.headline,
+          summary: txMap[item.summary] || item.summary,
+          date: txMap[item.date] || item.date,
+          category: txMap[item.category] || item.category,
+          impact: txMap[item.impact] || item.impact,
+        }));
+      }
+
       return json({
         success: true,
         state: stateName,
-        news: [
-          {
-            headline: `${stateName} Administration Elevates e-Seva Outpost Digitalization`,
-            summary: `Under the regional digital empowerment act, state administrative centers are linked with unified citizen single-window registration systems.`,
-            date: "June 12, 2026",
-            category: "Digital",
-            impact: "Directly minimizing certificate queue bottlenecks",
-          },
-          {
-            headline: `New State Rural Welfare and Farmer Grants Activated`,
-            summary: `Cabinet approves immediate budget layout adjustments directing funds directly into DBT bank accounts using linked Aadhaar IDs.`,
-            date: "June 10, 2026",
-            category: "Welfare",
-            impact: "Targeting thousands of agrarian families",
-          },
-          {
-            headline: `Citizen Redressal Charter Enforces Strict SLA Timelines`,
-            summary: `Department secretaries issued instructions enforcing a 48-hour completion SLA check on standard revenue grievances.`,
-            date: "June 08, 2026",
-            category: "Governance",
-            impact: "Benefitting rural citizen grievances",
-          },
-        ],
+        news: localizedNews,
         sources: [
           { title: "National Portal of India", url: "https://www.india.gov.in" },
           {
@@ -588,88 +698,116 @@ Do NOT include markdown code blocks, conversational text or backticks. Output on
     }
   }
 
-  // 8d. Discussions
+  // 8d. Read-only Public Policy Bulletins
   if (path === "/discussions" && method === "GET") {
     return json({ success: true, discussions: citizenDiscussions });
   }
 
-  if (path === "/discussions" && method === "POST") {
-    const { title, policyArea, content, postedBy, profileStatus } = body;
-    if (!title || !policyArea || !content || !postedBy) {
+  // 8e. Stateless Civic Intelligence Layer (AI + deterministic classification, zero PII stored)
+  if (path === "/civic-analyze" && method === "POST") {
+    const rawText = typeof body?.text === "string" ? body.text.trim() : "";
+    const jurisdictionName =
+      typeof body?.jurisdictionName === "string" && body.jurisdictionName.trim()
+        ? body.jurisdictionName.trim()
+        : "All India";
+    const preferredSector =
+      typeof body?.sector === "string" && body.sector.trim()
+        ? (body.sector.trim() as any)
+        : undefined;
+    const langCode = String(body?.language || "en").toLowerCase();
+    const targetLangName = LANGUAGE_FULL_NAMES[langCode] || "English";
+
+    if (rawText.length < 10) {
       return json(
-        {
-          error:
-            "Missing required discussion fields: title, policyArea, content, postedBy.",
-        },
+        { error: "Please describe the civic issue or proposal in at least 10 characters." },
         400,
       );
     }
-    const newThread: DiscussionThread = {
-      id: "thread-" + Date.now(),
-      title: String(title).trim(),
-      policyArea: String(policyArea).trim(),
-      content: String(content).trim(),
-      postedBy: String(postedBy).trim(),
-      profileStatus: profileStatus || "Unverified Citizen",
-      verificationCount: profileStatus === "Aadhaar Verified" ? 1 : 0,
-      verifiedCitizens:
-        profileStatus === "Aadhaar Verified" ? [String(postedBy).trim()] : [],
-      comments: [],
-      timestamp: new Date().toISOString(),
-      status: "PROPOSED",
-    };
-    citizenDiscussions.unshift(newThread);
-    return json({
-      success: true,
-      discussion: newThread,
-      message: "Discussion thread posted successfully!",
-    });
-  }
 
-  const verifyMatch = path.match(/^\/discussions\/([^/]+)\/verify$/);
-  if (verifyMatch && method === "POST") {
-    const { citizenName } = body;
-    if (!citizenName) return json({ error: "Missing citizenName for verification." }, 400);
-    const thread = citizenDiscussions.find((t) => t.id === verifyMatch[1]);
-    if (!thread) return json({ error: "Discussion thread not found." }, 404);
-    if (thread.verifiedCitizens.includes(citizenName)) {
-      return json({ error: "You have already verified this thread." }, 400);
-    }
-    thread.verifiedCitizens.push(citizenName);
-    thread.verificationCount += 1;
-    if (thread.verificationCount >= 3) thread.status = "COMMUNITY_VERIFIED";
-    return json({
-      success: true,
-      discussion: thread,
-      message: "Policy change thread verified successfully by your citizen ID!",
-    });
-  }
+    const { classifyCivicInputLocally, sanitizeCivicText } = await import(
+      "@/data/civic-ecosystem"
+    );
+    const localReport = classifyCivicInputLocally(rawText, jurisdictionName, preferredSector);
+    const sanitized = sanitizeCivicText(rawText);
 
-  const commentMatch = path.match(/^\/discussions\/([^/]+)\/comment$/);
-  if (commentMatch && method === "POST") {
-    const { text, commenterName, commenterStatus } = body;
-    if (!text || !commenterName) {
-      return json({ error: "Missing text or commenterName for comment." }, 400);
+    try {
+      const aiPrompt = `You are a strictly neutral Indian Civic Governance Intelligence classifier.
+Analyze this anonymized citizen civic issue/proposal for "${jurisdictionName}" (no personal data is stored):
+"${sanitized.cleaned.slice(0, 800)}"
+
+Return ONLY valid JSON with these exact string fields:
+- "responsibleAuthority": exact Indian municipal/panchayat/district/state/central body responsible
+- "applicableCharter": applicable Indian law, municipal act, RTSA, or citizen charter
+- "statutorySla": realistic statutory resolution timeline in India
+- "recommendedActionStep": concise 1-2 sentence neutral step for the citizen using verified .gov.in channels
+- "suggestedIdeaAngle": concise 1-2 sentence collaborative improvement idea for local residents + administration
+
+Write the values in natural ${targetLangName}. Keep tone politically neutral and factual. Output JSON only without markdown fences.`;
+
+      const raw = await generateText({
+        prompt: aiPrompt,
+        maxTokens: 450,
+        temperature: 0.3,
+      });
+
+      const cleanedJson = raw.replace(/```json/g, "").replace(/```/g, "").trim();
+      const parsed = JSON.parse(cleanedJson) as Partial<typeof localReport>;
+
+      return json({
+        success: true,
+        report: {
+          ...localReport,
+          responsibleAuthority: parsed.responsibleAuthority || localReport.responsibleAuthority,
+          applicableCharter: parsed.applicableCharter || localReport.applicableCharter,
+          statutorySla: parsed.statutorySla || localReport.statutorySla,
+          recommendedActionStep:
+            parsed.recommendedActionStep || localReport.recommendedActionStep,
+          suggestedIdeaAngle: parsed.suggestedIdeaAngle || localReport.suggestedIdeaAngle,
+          analysisMode: "ai",
+        },
+      });
+    } catch {
+      if (langCode !== "en" && LANGUAGE_FULL_NAMES[langCode]) {
+        const fieldsToTx = [
+          localReport.responsibleAuthority,
+          localReport.applicableCharter,
+          localReport.statutorySla,
+          localReport.recommendedActionStep,
+          localReport.suggestedIdeaAngle,
+        ];
+        const txMap = await translateBatchTexts(fieldsToTx, langCode);
+        return json({
+          success: true,
+          report: {
+            ...localReport,
+            responsibleAuthority:
+              txMap[localReport.responsibleAuthority] || localReport.responsibleAuthority,
+            applicableCharter:
+              txMap[localReport.applicableCharter] || localReport.applicableCharter,
+            statutorySla: txMap[localReport.statutorySla] || localReport.statutorySla,
+            recommendedActionStep:
+              txMap[localReport.recommendedActionStep] || localReport.recommendedActionStep,
+            suggestedIdeaAngle:
+              txMap[localReport.suggestedIdeaAngle] || localReport.suggestedIdeaAngle,
+          },
+        });
+      }
+
+      return json({
+        success: true,
+        report: localReport,
+      });
     }
-    const thread = citizenDiscussions.find((t) => t.id === commentMatch[1]);
-    if (!thread) return json({ error: "Discussion thread not found." }, 404);
-    const newComment: DiscussionComment = {
-      id: "comment-" + Date.now(),
-      commenterName: String(commenterName).trim(),
-      commenterStatus: commenterStatus || "Unverified Citizen",
-      text: String(text).trim(),
-      timestamp: new Date().toISOString(),
-    };
-    thread.comments.push(newComment);
-    return json({ success: true, discussion: thread, comment: newComment });
   }
 
   // 9. Suvidha Sahayak chatbot
   if (path === "/chatbot" && method === "POST") {
-    const { messages } = body;
+    const { messages, language: requestedLang } = body;
     if (!messages || !Array.isArray(messages)) {
       return json({ error: "Messages array required" }, 400);
     }
+    const langCode = String(requestedLang || "en").toLowerCase();
+    const targetLangName = LANGUAGE_FULL_NAMES[langCode] || "English";
     const lastUserMsg = messages[messages.length - 1];
     const query: string = lastUserMsg?.text ?? "How to link PAN card?";
 
@@ -678,7 +816,11 @@ You are safe, polite "PM e-Seva Suvidha Sahayak" - the flagship administrative A
 You help Indian citizens understand government services, criteria, prerequisites, documents, and schemes.
 
 Available e-Seva Services in this specific gateway:
-${JSON.stringify(officialServices.map((s) => ({ id: s.id, title: s.title, category: s.category })), null, 2)}
+${JSON.stringify(
+  officialServices.map((s) => ({ id: s.id, title: s.title, category: s.category })),
+  null,
+  2,
+)}
 
 Other Major Indian Citizen Schemes you can guide on:
 - Pradhan Mantri Garib Kalyan Anna Yojana (PM-GKAY)
@@ -692,10 +834,11 @@ Other Major Indian Citizen Schemes you can guide on:
 - State e-District portal services
 
 Administrative Guidelines:
-- Keep your tone humble, authoritative, encouraging, and patriotic.
-- Address queries in clean, simple English, with helpful Romanized governance terms.
+- Keep your tone humble, clear, and helpful.
+- Never ask the user for Aadhaar numbers, PAN numbers, mobile numbers, emails, OTPs, passwords, or personal identity details.
+- CRITICAL: Respond completely in ${targetLangName} (using natural native script for ${targetLangName}).
 - Organize document lists or step checklists using clean Markdown bullets and bold keywords.
-- Mention that citizens can use the "Online e-Seva Applications" panel in this portal.
+- Direct citizens to check our Document Checklist & Eligibility Guide and apply directly on the official .gov.in / .nic.in portal.
 - Keep response length under 250 words.`;
 
     try {
@@ -712,28 +855,34 @@ Administrative Guidelines:
       return json({
         text:
           reply ||
-          "I apologize. I am unable to connect with the central server directory. Please check back shortly.",
+          "I apologize. I am unable to connect with the directory service right now. Please check back shortly.",
       });
     } catch {
       let fallbackText =
-        "Namaste! I am currently operating on offline backup files. Here is helpful information regarding Citizen Services:\n\n";
+        "Namaste! Here is helpful public reference information regarding Citizen Services (no login or personal data required):\n\n";
       const q = query.toLowerCase();
       if (q.includes("aadhaar") || q.includes("uidai")) {
         fallbackText +=
-          "### 🆔 Aadhaar Services Guide\n\nTo update your Aadhaar demographic data:\n1. Open our **e-Seva Services Panel** above.\n2. Click 'Apply Now' on **Aadhaar Demographic Update**.\n3. Paste your name and state, and submit your Address Proof image.\n4. Required: UIDAI charges ₹50 standard service charges. Processing finishes in 5-7 working days.";
+          "### Aadhaar Services Guide\n\nTo update your Aadhaar demographic data:\n1. Open the **Aadhaar Services** checklist in SewaNadu to prepare valid Proof of Address/Identity documents.\n2. Visit the official **myaadhaar.uidai.gov.in** portal or an authorized Aadhaar Seva Kendra.\n3. Standard UIDAI fee is ₹50 for demographic updates (biometric updates follow official UIDAI schedules).";
       } else if (q.includes("pan") || q.includes("tax")) {
         fallbackText +=
-          "### 💳 Permanent Account Number (PAN) Guide\n\nPAN cards are issued by NSDL/UTIITSL under the Income Tax Dept. To apply:\n1. Enter your name, Aadhaar card number, and Date of Birth in our online service panel.\n2. Standard government fee is ₹110 for regional Indian delivery.\n3. The PAN card will be digitally printed on verification.";
+          "### Permanent Account Number (PAN) Guide\n\nPAN cards are issued by Protean (NSDL) and UTIITSL under the Income Tax Department:\n1. Review the **Document Checklist** on our PAN Card guide (Proof of Identity, Address, and Date of Birth).\n2. Submit your application directly on the official **onlineservices.nsdl.com** or **pan.utiitsl.com** portal.\n3. Standard statutory fee for Indian resident communication address is ₹107.";
       } else if (q.includes("health") || q.includes("abha") || q.includes("ayushman")) {
         fallbackText +=
-          "### 🏥 Ayushman Bharat (ABHA Health Card) Guide\n\nABHA ID organizes your clinical diagnostics under the National Health Mission. Our simulated portal supports **Instant Approved Issuance**!";
+          "### Ayushman Bharat (ABHA Health ID) Guide\n\nABHA ID organizes your health records under the National Health Authority. Review eligibility criteria in our guide and register free of cost at **abha.abdm.gov.in**.";
       } else if (q.includes("grievance") || q.includes("complain") || q.includes("help")) {
         fallbackText +=
-          "### 📢 Grievance Lodging (CPGRAMS Guide)\n\n1. Transition to the **CPGRAMS Grievance Portal** tab below.\n2. Submit details pointing out the specific Ministry.\n3. You will get an immediate Nodal Officer reply!";
+          "### Grievance Redressal (CPGRAMS Guide)\n\nFor official public grievance redressal against central or state departments, lodge and track your complaint directly at **pgportal.gov.in** (CPGRAMS).";
       } else {
         fallbackText +=
-          "### 🇮🇳 Digital India e-Seva Portals Map\n\nHow can I help you? I can guide on:\n- **Identity Services**: Aadhaar changes, fresh PAN card requests, Passport Kendra applications.\n- **Welfare Schemes**: PM-KISAN, e-Shram, ABHA health records.\n- **DigiLocker Integration**: Instantly view and download approved certificates!";
+          "### Digital India Citizen Services Guide\n\nI can help you check:\n- **Document Checklists & Fees**: Aadhaar, PAN, Passport, Driving Licence, Income/Caste Certificates.\n- **Welfare Eligibility**: PM-KISAN, e-Shram, ABHA health ID, PMAY.\n- **Official Portal Links**: Direct verified `.gov.in` links without any login or data entry here.";
       }
+
+      if (langCode !== "en" && LANGUAGE_FULL_NAMES[langCode]) {
+        const txMap = await translateBatchTexts([fallbackText], langCode);
+        fallbackText = txMap[fallbackText] || fallbackText;
+      }
+
       return json({ text: fallbackText });
     }
   }

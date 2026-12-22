@@ -8,7 +8,7 @@ export const Route = createFileRoute("/disclaimer")({
       {
         name: "description",
         content:
-          "SewaNadu is an independent, non-governmental guide. Read our accuracy, simulation and no-affiliation disclaimer before relying on this site.",
+          "SewaNadu is an independent, non-governmental guide. Read our accuracy, editorial, and no-affiliation disclaimer before relying on this site.",
       },
       { property: "og:title", content: "Disclaimer — SewaNadu" },
       {
@@ -49,12 +49,12 @@ export const Route = createFileRoute("/disclaimer")({
           ),
         },
         {
-          heading: "3. Demonstration features",
+          heading: "3. Reference helpers",
           body: (
             <p>
-              Status checks, digital locker previews, application walkthroughs, grievance drafts and
-              AI-generated answers on this site are illustrative demonstrations. They do not connect
-              to live government systems and must not be treated as official records or advice.
+              RTI draft generators, eligibility checkers, and AI-assisted answers on this site are
+              illustrative reference helpers. They do not connect to live government processing
+              systems and must not be treated as official records or legal advice.
             </p>
           ),
         },

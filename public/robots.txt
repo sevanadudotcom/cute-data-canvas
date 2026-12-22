@@ -1,21 +1,32 @@
 User-agent: *
 Allow: /
 
-# Common ad/verification crawlers - allow explicitly
+# Google AdSense Crawler (Crucial for AdSense approval and inventory inspection)
 User-agent: Mediapartners-Google
 Allow: /
 
+# Google AdsBot Crawlers
 User-agent: AdsBot-Google
 Allow: /
 
 User-agent: AdsBot-Google-Mobile
 Allow: /
 
+# Google Search Engine Crawlers
 User-agent: Googlebot
 Allow: /
 
+User-agent: Googlebot-Image
+Allow: /
+
+# Bing & Other Legitimate Indexers
 User-agent: Bingbot
 Allow: /
 
-# Sitemap: add the absolute URL (https://your-domain/sitemap.xml) once the site is published.
+# Disallow scrapers from private API endpoints
+Disallow: /api/private/
+
+# XML Sitemap
+Sitemap: https://sewanadu.in/sitemap.xml
+
 

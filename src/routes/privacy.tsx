@@ -44,19 +44,19 @@ export const Route = createFileRoute("/privacy")({
           body: (
             <>
               <p>
-                We deliberately keep data collection minimal. We do not require registration and we
-                do not ask you to upload identity documents.
+                SewaNadu does not require registration or user accounts, and we do not collect
+                names, emails, phone numbers, Aadhaar numbers, or identity documents.
               </p>
               <ul>
                 <li>
                   <strong>Locally stored preferences.</strong> Language choice, dark mode, saved
-                  services and consent status are stored in your own browser (localStorage) and are
-                  never transmitted to us.
+                  bookmarks, and document checklist ticks are stored only in your own browser
+                  (localStorage) and are never transmitted to us.
                 </li>
                 <li>
-                  <strong>Information you type into optional tools.</strong> Text entered into the
-                  eligibility checker, grievance helper or AI assistant is sent to our servers only
-                  to generate a response and is not used to build an advertising profile.
+                  <strong>Information typed into optional knowledge tools.</strong> General
+                  questions typed into the informational assistant are processed statelessly solely to
+                  generate a guide reply and are never stored in any database or linked to an account.
                 </li>
                 <li>
                   <strong>Standard technical logs.</strong> Our hosting provider records IP address,
@@ -130,8 +130,8 @@ export const Route = createFileRoute("/privacy")({
               <li>Clear browser storage to delete every preference this site has saved.</li>
               <li>Use your browser's cookie controls to block or delete cookies.</li>
               <li>
-                Request deletion of anything you sent us through the contact form by writing to the
-                address on our <a href="/contact">Contact</a> page.
+                For questions or removal requests, write to the email addresses listed on our{" "}
+                <a href="/contact">Contact</a> page.
               </li>
             </ul>
           ),
@@ -140,10 +140,11 @@ export const Route = createFileRoute("/privacy")({
           heading: "7. Data security and retention",
           body: (
             <p>
-              Traffic is served over HTTPS. Content submitted to interactive tools is retained only
-              as long as needed to produce a response and for short-term abuse prevention. No
-              government credentials, Aadhaar numbers or scanned documents should ever be submitted
-              to this site.
+              Traffic is served over HTTPS. SewaNadu operates without a user database and does not
+              collect, store, or retain personal data or citizen form submissions. Questions entered
+              into the informational assistant are processed transiently only to return an immediate
+              response. No government credentials, Aadhaar numbers, or documents should ever be
+              entered on this site.
             </p>
           ),
         },

@@ -50,7 +50,7 @@ export const Route = createFileRoute("/terms")({
           ),
         },
         {
-          heading: "3. Accuracy and simulated features",
+          heading: "3. Accuracy and reference tools",
           body: (
             <>
               <p>
@@ -59,9 +59,9 @@ export const Route = createFileRoute("/terms")({
                 portal before acting.
               </p>
               <p>
-                Certain features on this site — including application status demonstrations, digital
-                locker previews and AI-generated replies — are illustrative simulations for
-                learning purposes. They do not create, submit or track any real government record.
+                Interactive utilities on this site — including RTI draft templates, application
+                tracking links, and AI-assisted guidance — are provided for educational preparation
+                only. They do not submit or alter any official government record.
               </p>
             </>
           ),

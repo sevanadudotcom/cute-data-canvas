@@ -24,21 +24,6 @@ export interface ESevaService {
 }
 
 
-export interface ServiceApplication {
-  id: string;
-  serviceId: string;
-  serviceName: string;
-  arn: string; // Application Reference Number
-  applicantName: string;
-  aadhaarNumber: string;
-  state: string;
-  submissionDate: string;
-  status: "SUBMITTED" | "UNDER_VERIFICATION" | "TENTATIVELY_APPROVED" | "APPROVED" | "REJECTED";
-  comments: string;
-  formData: Record<string, string>;
-  approvedDate?: string;
-}
-
 export interface GrievanceRecord {
   id: string;
   department: string;
@@ -51,17 +36,6 @@ export interface GrievanceRecord {
   dateFiled: string;
   officialReply?: string;
   replyDate?: string;
-}
-
-export interface DigiLockerDocument {
-  id: string;
-  docType: "AADHAAR" | "PAN" | "ABHA_HEALTH" | "INCOME_CERT" | "E_SHRAM";
-  docNumber: string;
-  holderName: string;
-  issueDate: string;
-  digitalSignature: string; // Cryptographic verification code
-  qrCodeText: string;
-  data: Record<string, string>;
 }
 
 export interface ChatMessage {
