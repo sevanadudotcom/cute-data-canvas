@@ -1,15 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import type { Database } from "@/integrations/supabase/types";
+import { officialServicesList } from "@/services-data";
 
 /**
- * AI Service Advisor — a citizen describes their situation in their own
- * words, and the model picks the most relevant services from the live
- * SewaNadu catalogue and explains the next steps.
- *
- * The full catalogue is never sent to the model: a fast keyword pass first
- * narrows it to ~40 candidates, then the model chooses and explains.
+ * AI Service Advisor — matches a citizen's situation against SewaNadu's
+ * built-in zero-database service catalogue and returns clear next steps.
  */
 
 export type AdvisedService = {
@@ -48,7 +43,7 @@ type ServiceRow = {
 const STOP_WORDS = new Set([
   "the", "and", "for", "with", "have", "has", "was", "were", "are", "our", "his", "her", "its",
   "not", "but", "you", "your", "from", "this", "that", "they", "them", "their", "will", "would",
-  "can", "could", "should", "need", "want", "want", "get", "got", "how", "what", "when", "where",
+  "can", "could", "should", "need", "want", "get", "got", "how", "what", "when", "where",
   "there", "here", "about", "into", "over", "after", "before", "very", "also", "any", "all",
 ]);
 
@@ -78,38 +73,22 @@ function scoreService(row: ServiceRow, tokens: string[]): number {
   return score;
 }
 
-// 10-minute catalogue cache per server isolate.
-let cache: { rows: ServiceRow[]; at: number } | null = null;
+let cachedRows: ServiceRow[] | null = null;
 
-function publishableClient() {
-  const url = process.env["SUPABASE_URL"]!;
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
-  return createClient<Database>(url, key, {
-    auth: { persistSession: false },
-    // Opaque sb_ keys aren't JWTs; send only apikey, not a bearer header.
-    global: {
-      fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) {
-          headers.delete("Authorization");
-        }
-        headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
-      },
-    },
-  });
-}
-
-async function loadCatalogue(): Promise<ServiceRow[]> {
-  if (cache && Date.now() - cache.at < 10 * 60 * 1000) return cache.rows;
-  const supabase = publishableClient();
-  const { data, error } = await supabase
-    .from("services")
-    .select("id,title,department,description,category,fees,processing_time,documents_required,jurisdiction");
-  if (error || !data) throw new Error(`Catalogue unavailable: ${error?.message ?? "no data"}`);
-  const rows = data as ServiceRow[];
-  cache = { rows, at: Date.now() };
-  return rows;
+function loadLocalCatalogue(): ServiceRow[] {
+  if (cachedRows) return cachedRows;
+  cachedRows = officialServicesList.map((svc) => ({
+    id: svc.id,
+    title: svc.title,
+    department: svc.department,
+    description: svc.description,
+    category: svc.category,
+    fees: svc.fees,
+    processing_time: svc.processingTime,
+    documents_required: svc.documentsRequired ?? [],
+    jurisdiction: svc.jurisdictionId || "central",
+  }));
+  return cachedRows;
 }
 
 function compactCandidate(row: ServiceRow): string {
@@ -144,9 +123,8 @@ const inputSchema = z.object({
 export const getAiServiceAdvice = createServerFn({ method: "POST" })
   .inputValidator((input) => inputSchema.parse(input))
   .handler(async ({ data }): Promise<AdvisorResult> => {
-    const rows = await loadCatalogue();
+    const rows = loadLocalCatalogue();
 
-    // Narrow to the chosen state/UT (plus central services) before scoring.
     const scoped =
       data.stateId && data.stateId !== "all"
         ? rows.filter((r) => r.jurisdiction === data.stateId || r.jurisdiction === "central")
@@ -159,12 +137,9 @@ export const getAiServiceAdvice = createServerFn({ method: "POST" })
 
     let candidates = scored.slice(0, 40).map((s) => s.row);
 
-    // Weak keyword matches (or a non-English situation): pad with a spread of
-    // central + first-letter-of-state services so the model still has options.
     if (candidates.length < 12) {
       const chosen = new Set(candidates.map((c) => c.id));
       const pad = scoped.filter((r) => !chosen.has(r.id));
-      // Prefer central services, then anything from the scope, up to 40 total.
       const padRows = [...pad.filter((r) => r.jurisdiction === "central"), ...pad].slice(
         0,
         40 - candidates.length,
@@ -174,7 +149,8 @@ export const getAiServiceAdvice = createServerFn({ method: "POST" })
 
     if (candidates.length === 0) {
       return {
-        summary: "No services matched that description yet — try naming the document or scheme you are looking for.",
+        summary:
+          "No services matched that description yet — try naming the document or scheme you are looking for.",
         nextSteps: [],
         matches: [],
         source: "keyword",
@@ -251,7 +227,9 @@ ${candidates.map(compactCandidate).join("\n")}`;
 
       return {
         summary: parsed.summary?.trim() || "Here is what fits your situation.",
-        nextSteps: (parsed.nextSteps ?? []).filter((s) => typeof s === "string" && s.trim()).slice(0, 6),
+        nextSteps: (parsed.nextSteps ?? [])
+          .filter((s) => typeof s === "string" && s.trim())
+          .slice(0, 6),
         matches,
         source: "ai",
       };
@@ -261,8 +239,6 @@ ${candidates.map(compactCandidate).join("\n")}`;
     }
   });
 
-// If the model call fails, still give the citizen the keyword matches so the
-// page degrades gracefully instead of erroring out.
 function keywordFallback(
   scored: { row: ServiceRow; score: number }[],
   candidates: ServiceRow[],
@@ -272,11 +248,11 @@ function keywordFallback(
   const fallbackRows = ranked.length > 0 ? ranked.map((s) => s.row) : pool.slice(0, 3);
   return {
     summary:
-      "The AI advisor is briefly unavailable, so here are the closest catalogue matches based on your words. Please double-check details on the official portal.",
+      "Here are the closest matching services from the SewaNadu catalogue based on your description. Always verify final fees and documents on the official .gov.in portal.",
     nextSteps: [
-      "Open the service card below and note the documents and fee listed.",
-      "Visit the issuing department's official portal or nearest service centre.",
-      "Carry originals plus photocopies of the listed documents.",
+      "Open the matched service guide and review the required documents and official fee.",
+      "Prepare original documents along with clear self-attested copies.",
+      "Submit directly on the designated official .gov.in portal or nearest Seva Kendra.",
     ],
     matches: fallbackRows.map((row) => ({
       id: row.id,
@@ -287,10 +263,9 @@ function keywordFallback(
       fees: row.fees,
       processingTime: row.processing_time,
       documentsRequired: row.documents_required ?? [],
-      why: "Matched keywords from your description (offline matching).",
-      fit: 45,
+      why: "Matched keywords from your situation against SewaNadu's local catalogue.",
+      fit: 65,
     })),
     source: "keyword",
-    note: "AI recommendation is temporarily unavailable.",
   };
 }
