@@ -821,7 +821,7 @@ export default function ServiceDossier({
     e.stopPropagation();
     const { shareUrl, shareText } = getShareInfo();
     const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + " " + shareUrl)}`;
-    window.open(whatsappUrl, "_blank");
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
     triggerToast(
       language === "hi" ? "WhatsApp पर साझा किया जा रहा है..." : "Redirecting to WhatsApp...",
       "success",
@@ -855,11 +855,8 @@ export default function ServiceDossier({
           language === "hi" ? "सफलतापूर्वक साझा किया गया!" : "Shared successfully!",
           "success",
         );
-      } catch (err) {
-        // Share cancellation is not an error we need to warn about
-        if ((err as Error).name !== "AbortError") {
-          console.log("Error sharing natively:", err);
-        }
+      } catch {
+        // Share cancellation or browser refusal does not require a console error
       }
     } else {
       copyToClipboard(shareUrl);

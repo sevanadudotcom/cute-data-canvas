@@ -1,26 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LegalPage from "@/components/LegalPage";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/disclaimer")({
-  head: () => ({
-    meta: [
-      { title: "Disclaimer — SewaNadu Independent e-Service Guide" },
-      {
-        name: "description",
-        content:
-          "SewaNadu is an independent, non-governmental guide. Read our accuracy, editorial, and no-affiliation disclaimer before relying on this site.",
-      },
-      { property: "og:title", content: "Disclaimer — SewaNadu" },
-      {
-        property: "og:description",
-        content: "No government affiliation, no guarantees of accuracy, and no processing of applications.",
-      },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: "/disclaimer" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: "/disclaimer" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Disclaimer — SewaNadu Independent Guide",
+      description:
+        "SewaNadu is an independent, non-governmental guide. Read our accuracy, editorial, and no-affiliation disclaimer before relying on this site.",
+      path: "/disclaimer",
+      type: "article",
+      ogTitle: "Disclaimer — SewaNadu",
+      ogDescription: "No government affiliation, no guarantees of accuracy, and no processing of applications.",
+    }),
   component: () => (
     <LegalPage
       title="Disclaimer"

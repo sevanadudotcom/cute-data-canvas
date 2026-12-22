@@ -4,18 +4,19 @@ import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import RtiFilingModal from "@/components/RtiFilingModal";
 import ServiceToolShell from "@/components/ServiceToolShell";
 import { useLanguage } from "@/LanguageContext";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/rti")({
-  head: () => ({
-    meta: [
-      { title: "RTI Draft Template & Filing Guide — SewaNadu" },
-      { name: "description", content: "Prepare an anonymous Section 6(1) RTI draft template, understand the ₹10 fee and BPL exemption rules, and proceed to the official rtionline.gov.in portal." },
-      { property: "og:title", content: "RTI Draft Template & Filing Guide — SewaNadu" },
-      { property: "og:description", content: "A zero-login, zero-data Right to Information draft template builder and guide for India." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "RTI Draft Template & Filing Guide | SewaNadu",
+      description:
+        "Prepare a Section 6(1) RTI draft without login or personal data, review the ₹10 fee and BPL rules, and file on rtionline.gov.in.",
+      path: "/rti",
+      ogTitle: "RTI Draft Template & Filing Guide | SewaNadu",
+      ogDescription:
+        "Zero-login Right to Information draft template builder and RTI Act 2005 filing guide for India.",
+    }),
   component: RtiPage,
 });
 

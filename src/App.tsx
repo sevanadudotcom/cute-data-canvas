@@ -41,6 +41,7 @@ import {
   Layers,
   Sparkles,
   MoreHorizontal,
+  Wrench,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -62,6 +63,7 @@ import CookieConsentBanner from "./components/CookieConsentBanner";
 import { openCookieSettings } from "@/lib/cookie-consent";
 import StateGovernanceNewsWidget from "./components/StateGovernanceNewsWidget";
 import VerifiedDiscussions from "./components/VerifiedDiscussions";
+import PinnedHomeWidgets from "./components/PinnedHomeWidgets";
 import CitizenKnowledgeBase from "./components/CitizenKnowledgeBase";
 import CivicInteractionHub from "./components/CivicInteractionHub";
 import { useTheme, type ThemePreference } from "./ThemeContext";
@@ -926,6 +928,18 @@ export default function App({
                 </select>
               </div>
 
+              <Button
+                variant="outline"
+                asChild
+                className="h-9 sm:h-10 gap-1.5 border-public-blue/30 bg-public-blue-soft px-2.5 sm:px-3 text-public-blue hover:bg-public-blue hover:text-white transition-colors shrink-0 md:hidden"
+                title="Civic Builder Studio"
+              >
+                <Link to="/build" aria-label="Builder Studio">
+                  <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline text-xs font-bold whitespace-nowrap">Builder</span>
+                </Link>
+              </Button>
+
               <ThemeToggle variant="icon" language={language} />
 
               <Button
@@ -991,6 +1005,12 @@ export default function App({
                     <Link to="/civic-exchange">
                       <Handshake />
                       Civic Exchange
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild className="min-h-10 cursor-pointer">
+                    <Link to="/build">
+                      <Wrench />
+                      Builder Studio
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="min-h-10 cursor-pointer">
@@ -1118,6 +1138,16 @@ export default function App({
                 </Button>
               );
             })}
+            <Button
+              variant="ghost"
+              asChild
+              className="h-11 shrink-0 whitespace-nowrap rounded-none border-b-2 border-transparent px-3 text-xs font-bold text-public-blue hover:border-public-blue hover:text-public-blue dark:text-sky-400 transition-colors"
+            >
+              <Link to="/build">
+                <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Builder Studio</span>
+              </Link>
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -1924,6 +1954,28 @@ export default function App({
                       </span>
                     </div>
                   </button>
+
+                  {/* 9. Civic Builder Studio & Innovation Lab */}
+                  <Link
+                    to="/build"
+                    onClick={() => setIsMobileMoreOpen(false)}
+                    className="p-4 rounded-2xl text-left border flex flex-col justify-between gap-4 transition bg-public-blue-soft border-public-blue/30 text-charcoal-900 hover:border-public-blue"
+                  >
+                    <div className="flex items-center justify-between">
+                      <Wrench className="w-4.5 h-4.5 text-public-blue" aria-hidden="true" />
+                      <span className="text-[8px] bg-brand-cream-card text-public-blue px-1.5 py-0.5 rounded font-mono font-black uppercase">
+                        Create
+                      </span>
+                    </div>
+                    <div className="space-y-0.5">
+                      <strong className="text-xs font-bold block leading-none mb-0.5">
+                        Builder Studio
+                      </strong>
+                      <span className="text-[9.5px] text-charcoal-600 block leading-tight">
+                        Build tools, products &amp; ideas
+                      </span>
+                    </div>
+                  </Link>
                 </div>
 
                 {/* Mobile Language Control, Install App & Dedicated Theme Configuration Panel */}
@@ -2283,6 +2335,9 @@ export default function App({
             </div>
           </div>
         </section>
+
+        {/* User-pinned Civic Widgets from Builder Studio */}
+        <PinnedHomeWidgets />
       </main>
 
       {/* 6. Footer */}
@@ -2300,6 +2355,20 @@ export default function App({
               className="text-public-blue hover:underline font-semibold"
             >
               Civic Exchange
+            </Link>
+            <span className="text-border-subtle">|</span>
+            <Link
+              to="/build"
+              className="text-public-blue hover:underline font-semibold"
+            >
+              Builder Studio
+            </Link>
+            <span className="text-border-subtle">|</span>
+            <Link
+              to="/developers"
+              className="text-public-blue hover:underline font-semibold"
+            >
+              Open API
             </Link>
             <span className="text-border-subtle">|</span>
             <Link

@@ -1,9 +1,12 @@
 /* SewaNadu Offline Service Worker (Static Assets & Read-Only App Shell Only) */
-const CACHE_NAME = "sewanadu-pwa-v1";
+const CACHE_NAME = "sewanadu-pwa-v2";
 const APP_SHELL_URLS = [
   "/",
   "/civic-exchange",
+  "/build",
+  "/developers",
   "/guides",
+  "/advisor",
   "/rti",
   "/status",
   "/manifest.webmanifest",

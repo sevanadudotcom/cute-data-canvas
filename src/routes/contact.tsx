@@ -1,26 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LegalPage from "@/components/LegalPage";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/contact")({
-  head: () => ({
-    meta: [
-      { title: "Contact SewaNadu — Corrections & Support" },
-      {
-        name: "description",
-        content:
-          "Reach the SewaNadu team to report an outdated document checklist, request a missing government service, or raise a privacy question.",
-      },
-      { property: "og:title", content: "Contact SewaNadu" },
-      {
-        property: "og:description",
-        content: "Report corrections, request services, or contact us about privacy and advertising.",
-      },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: "/contact" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: "/contact" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Contact SewaNadu — Corrections & Support",
+      description:
+        "Reach the SewaNadu team to report an outdated document checklist, request a missing government service, or raise a privacy question.",
+      path: "/contact",
+      type: "article",
+      ogTitle: "Contact SewaNadu",
+      ogDescription: "Report corrections, request services, or contact us about privacy and advertising.",
+    }),
   component: () => (
     <LegalPage
       title="Contact us"

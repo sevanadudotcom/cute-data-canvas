@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import { AlertCircle, ArrowLeft, CheckCircle2, ClipboardCheck, ExternalLink, Info, Scale } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, ClipboardCheck, ExternalLink, Info, Scale, Wrench } from "lucide-react";
 import CivicInteractionHub from "@/components/CivicInteractionHub";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -13,35 +13,19 @@ import {
   EXCHANGE_MATRIX,
   PLATFORM_LEVELS,
 } from "@/data/civic-ecosystem";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/civic-exchange")({
-  head: () => ({
-    meta: [
-      { title: "Civic Interaction Ecosystem — Government & Citizen Exchange | SewaNadu" },
-      {
-        name: "description",
-        content:
-          "A politically neutral, privacy-first Government–Citizen Interaction Layer spanning Needs, Ideas, Participation, Action, and Accountability across all 28 Indian States and 8 UTs.",
-      },
-      {
-        property: "og:title",
-        content: "Civic Interaction Ecosystem — Government & Citizen Exchange | SewaNadu",
-      },
-      {
-        property: "og:description",
-        content:
-          "Exchange civic needs, practical public solutions, neighborhood consultations, authority routing, and statutory accountability without personal data collection.",
-      },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://sewanadu.in/civic-exchange" },
-      { property: "og:image", content: "https://sewanadu.in/og-image.png" },
-      { property: "og:image:width", content: "1200" },
-      { property: "og:image:height", content: "630" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "https://sewanadu.in/og-image.png" },
-    ],
-    links: [{ rel: "canonical", href: "/civic-exchange" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Civic Exchange — Citizen & Govt Hub | SewaNadu",
+      description:
+        "Exchange civic needs, public ideas, consultations, and 36-state grievance portals across India with zero personal data collection.",
+      path: "/civic-exchange",
+      ogTitle: "Civic Exchange — Government & Citizen Hub | SewaNadu",
+      ogDescription:
+        "Raise civic needs, share solutions, review consultations, and reach official grievance portals across all 28 States and 8 UTs.",
+    }),
   component: CivicExchangePage,
 });
 
@@ -96,6 +80,17 @@ function CivicExchangePage() {
               <Link to="/status">
                 <ClipboardCheck />
                 <span className="hidden sm:inline">{t("nav.track_status")}</span>
+              </Link>
+            </Button>
+            <Button variant="outline" asChild className="border-public-blue/30 bg-public-blue-soft text-public-blue hover:bg-public-blue hover:text-white whitespace-nowrap shrink-0 px-2.5 sm:px-3">
+              <Link to="/build" aria-label="Builder Studio">
+                <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Builder Studio</span>
+              </Link>
+            </Button>
+            <Button variant="ghost" asChild className="hidden lg:inline-flex whitespace-nowrap">
+              <Link to="/developers">
+                <span>Open API</span>
               </Link>
             </Button>
             <PWAInstallButton compact className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-brand-cream-bg px-2.5 py-1.5 text-xs font-semibold text-charcoal-900 hover:bg-brand-cream-dark whitespace-nowrap shrink-0 cursor-pointer" />

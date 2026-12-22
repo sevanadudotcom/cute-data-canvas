@@ -2,33 +2,27 @@ import { useState, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientOnly } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, BookOpen, ShieldCheck, CheckCircle2, AlertCircle, Info, ExternalLink } from "lucide-react";
+import { ArrowLeft, BookOpen, ShieldCheck, CheckCircle2, AlertCircle, Info, ExternalLink, Wrench } from "lucide-react";
 import CitizenKnowledgeBase from "@/components/CitizenKnowledgeBase";
 import { useLanguage } from "@/LanguageContext";
 import { CITIZEN_GUIDES, ESEVA_GLOSSARY } from "@/data/citizen-guides";
 import ThemeToggle from "@/components/ThemeToggle";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { parseDeepLinkFromUrl, type GuideViewMode } from "@/lib/deep-link";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/guides")({
-  head: () => ({
-    meta: [
-      { title: "Citizen Editorial Guides & Administrative Handbooks — SewaNadu" },
-      {
-        name: "description",
-        content:
-          "In-depth statutory guides and operational handbooks for Indian citizen e-services: Aadhaar MBU updates, PAN-Aadhaar linkage, RTI filing manual, DigiLocker validity, and Parivahan DL protocols.",
-      },
-      { property: "og:title", content: "Citizen Editorial Guides & Handbooks — SewaNadu" },
-      {
-        property: "og:description",
-        content:
-          "Exhaustive reference manuals detailing statutory acts, application workflows, SLA timelines, alternative proofs, and RTI escalation paths.",
-      },
-      { property: "og:type", content: "article" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Citizen Guides & e-Service Handbooks | SewaNadu",
+      description:
+        "Step-by-step handbooks for Aadhaar updates, PAN-Aadhaar linkage, RTI filing, DigiLocker validity, Passport Seva, and Parivahan licences.",
+      path: "/guides",
+      type: "article",
+      ogTitle: "Citizen Guides & Administrative Handbooks | SewaNadu",
+      ogDescription:
+        "Read practical manuals detailing statutory rules, document proofs, SLA timelines, and RTI escalation steps for Indian e-services.",
+    }),
   component: GuidesPage,
 });
 
@@ -111,14 +105,22 @@ function GuidesWorkspace() {
           </Link>
 
           <div className="flex items-center gap-2">
+            <Link
+              to="/build"
+              aria-label="Builder Studio"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-public-blue/30 bg-public-blue-soft px-2.5 py-1.5 text-xs font-bold text-public-blue hover:bg-public-blue hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Builder Studio</span>
+            </Link>
             <LanguageSwitcher compact />
             <ThemeToggle variant="icon" language={language} className="!h-8 !w-8" />
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-brand-cream-card px-3 py-1.5 text-xs font-semibold text-charcoal-700 hover:bg-brand-cream-dark transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-brand-cream-card px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-charcoal-700 hover:bg-brand-cream-dark transition-colors shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Back to Directory</span>
+              <span className="hidden sm:inline">Back to Directory</span>
             </Link>
           </div>
         </div>
@@ -186,6 +188,12 @@ function GuidesSSRPreRender() {
         <p className="text-sm text-charcoal-500 leading-relaxed max-w-3xl">
           Comprehensive, statutory-grounded reference handbooks detailing legal acts, application procedures, SLA deadlines, alternative proofs, and RTI escalation paths across Indian central and state portals.
         </p>
+        <nav className="flex flex-wrap items-center gap-4 pt-2 text-xs font-semibold text-charcoal-700">
+          <Link to="/" className="hover:text-charcoal-900">Directory</Link>
+          <Link to="/build" className="text-public-blue hover:underline">Builder Studio</Link>
+          <Link to="/developers" className="hover:text-charcoal-900">Open API</Link>
+          <Link to="/civic-exchange" className="hover:text-charcoal-900">Civic Exchange</Link>
+        </nav>
       </header>
 
       <div className="space-y-8">

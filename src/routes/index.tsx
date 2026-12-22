@@ -2,28 +2,21 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ClientOnly } from "@tanstack/react-router";
 import React, { Suspense } from "react";
 import PortalSSRPreRender from "@/components/PortalSSRPreRender";
+import { buildSeoHead } from "@/lib/seo";
 
 const App = React.lazy(() => import("@/App"));
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "SewaNadu — Indian Central & State Citizen e-Service Directory" },
-      {
-        name: "description",
-        content:
-          "SewaNadu is an independent guide to Indian central and state citizen e-services: service dossiers, eligibility checks, document lists, RTI help and state governance bulletins.",
-      },
-      { property: "og:title", content: "SewaNadu — Citizen e-Service Directory for India" },
-      {
-        property: "og:description",
-        content:
-          "Explore Indian government services, eligibility, documents and grievance guidance in your language. Independent, non-governmental information portal.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "SewaNadu — Indian Central & State e-Service Directory",
+      description:
+        "Browse Indian central and state government e-services with document checklists, eligibility help, RTI drafting guides, and verified .gov.in portals.",
+      path: "/",
+      ogTitle: "SewaNadu — Citizen e-Service Directory for India",
+      ogDescription:
+        "Explore Indian government services, document checklists, eligibility help, and grievance portals in 11 languages. Independent and free.",
+    }),
   component: HomePage,
 });
 

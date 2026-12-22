@@ -1,27 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LegalPage from "@/components/LegalPage";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/about")({
-  head: () => ({
-    meta: [
-      { title: "About SewaNadu — Independent Indian e-Service Guide" },
-      {
-        name: "description",
-        content:
-          "Who runs SewaNadu, how our government-service content is researched and updated, and our editorial and advertising standards.",
-      },
-      { property: "og:title", content: "About SewaNadu" },
-      {
-        property: "og:description",
-        content:
-          "An independent citizen guide to Indian central and state government services — our mission, method and editorial standards.",
-      },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: "/about" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: "/about" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "About SewaNadu — Independent e-Service Guide",
+      description:
+        "Learn who runs SewaNadu, how our Indian government-service checklists are researched, and our editorial and privacy standards.",
+      path: "/about",
+      type: "article",
+      ogTitle: "About SewaNadu",
+      ogDescription:
+        "An independent citizen guide to Indian central and state government services — our mission, method, and editorial standards.",
+    }),
   component: () => (
     <LegalPage
       title="About SewaNadu"

@@ -12,6 +12,7 @@ import {
   FileText,
   Phone,
   ArrowRight,
+  Wrench,
 } from "lucide-react";
 import ServiceDossier from "@/components/ServiceDossier";
 import { useLanguage } from "@/LanguageContext";
@@ -25,6 +26,7 @@ import {
   type DossierSubSection,
 } from "@/lib/deep-link";
 import { buildServiceDossierKnowledge } from "@/lib/service-dossier-knowledge";
+import { buildSeoHead } from "@/lib/seo";
 
 function findServiceById(serviceId: string): ESevaService | undefined {
   return officialServicesList.find((s) => s.id === serviceId);
@@ -48,25 +50,17 @@ export const Route = createFileRoute("/services/$serviceId")({
     }
 
     const feeText = service.fees === 0 ? "Free" : `₹${service.fees}`;
-    const docsPreview = service.documentsRequired.slice(0, 4).join(", ");
-    const desc = `${service.description} Required documents: ${docsPreview}. Govt fee: ${feeText}. Timeline: ${service.processingTime}.`;
-    const canonicalUrl = `https://sewanadu.in/services/${service.id}`;
+    const docsPreview = service.documentsRequired.slice(0, 3).join(", ");
+    const desc = `${service.title}: required docs (${docsPreview}). Govt fee: ${feeText}. Timeline: ${service.processingTime}. Official .gov.in portal link.`;
 
-    return {
-      meta: [
-        { title: `${service.title} — Documents, Fees & Official Portal | SewaNadu` },
-        { name: "description", content: desc },
-        {
-          property: "og:title",
-          content: `${service.title} — SewaNadu Citizen Dossier`,
-        },
-        { property: "og:description", content: desc },
-        { property: "og:type", content: "article" },
-        { property: "og:url", content: canonicalUrl },
-        { name: "twitter:card", content: "summary_large_image" },
-      ],
-      links: [{ rel: "canonical", href: canonicalUrl }],
-    };
+    return buildSeoHead({
+      title: `${service.title} — Docs, Fees & Portal | SewaNadu`,
+      description: desc,
+      path: `/services/${encodeURIComponent(service.id)}`,
+      type: "article",
+      ogTitle: `${service.title} — SewaNadu Citizen Dossier`,
+      ogDescription: `${service.description} Govt fee: ${feeText}. Timeline: ${service.processingTime}.`,
+    });
   },
   component: ServiceDetailPage,
 });
@@ -197,8 +191,16 @@ function ServiceWorkspace({ service }: { service: ESevaService }) {
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
+              to="/build"
+              aria-label="Builder Studio"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-public-blue/30 bg-public-blue-soft px-2.5 py-1.5 text-xs font-bold text-public-blue hover:bg-public-blue hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Builder Studio</span>
+            </Link>
+            <Link
               to="/guides"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-brand-cream-card px-3 py-1.5 text-xs font-semibold text-charcoal-700 hover:bg-brand-cream-dark transition-colors"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-brand-cream-card px-3 py-1.5 text-xs font-semibold text-charcoal-700 hover:bg-brand-cream-dark transition-colors"
             >
               {t("dock.guides")}
             </Link>
@@ -331,8 +333,9 @@ function ServiceSSRPreRender({ service }: { service: ESevaService }) {
         <Link to="/" className="font-display font-bold text-base text-charcoal-900">
           SewaNadu — Citizen e-Service Directory
         </Link>
-        <nav className="flex items-center gap-4 text-xs font-bold text-charcoal-700">
+        <nav className="flex flex-wrap items-center gap-4 text-xs font-bold text-charcoal-700">
           <Link to="/" className="hover:text-charcoal-900">Directory</Link>
+          <Link to="/build" className="text-public-blue hover:underline">Builder Studio</Link>
           <Link to="/guides" className="hover:text-charcoal-900">Citizen Guides</Link>
           <Link to="/rti" className="hover:text-charcoal-900">RTI Guide</Link>
           <Link to="/status" className="hover:text-charcoal-900">Status Guide</Link>

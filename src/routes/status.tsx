@@ -4,18 +4,19 @@ import { AlertCircle, CheckCircle2, ExternalLink, Info } from "lucide-react";
 import StatusCheckModal from "@/components/StatusCheckModal";
 import ServiceToolShell from "@/components/ServiceToolShell";
 import { useLanguage } from "@/LanguageContext";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/status")({
-  head: () => ({
-    meta: [
-      { title: "Official Application Status Portals & Guide — SewaNadu" },
-      { name: "description", content: "Find the correct official government portal to track your application status and understand standard verification milestones without sharing personal data." },
-      { property: "og:title", content: "Official Application Status Portals & Guide — SewaNadu" },
-      { property: "og:description", content: "Understand application verification stages and jump directly to official Indian government status tracking portals." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Application Status Portals & Guide | SewaNadu",
+      description:
+        "Track Aadhaar, PAN, Passport, Driving Licence, and e-District certificates directly on official .gov.in portals with SLA timelines.",
+      path: "/status",
+      ogTitle: "Official Application Status Portals & Guide | SewaNadu",
+      ogDescription:
+        "Understand government verification stages and jump directly to official Indian application tracking portals.",
+    }),
   component: StatusPage,
 });
 

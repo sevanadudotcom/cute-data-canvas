@@ -1,26 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LegalPage from "@/components/LegalPage";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/cookies")({
-  head: () => ({
-    meta: [
-      { title: "Cookie Policy — SewaNadu" },
-      {
-        name: "description",
-        content:
-          "Which cookies and browser storage SewaNadu uses, why they exist, and how to control or remove them.",
-      },
-      { property: "og:title", content: "Cookie Policy — SewaNadu" },
-      {
-        property: "og:description",
-        content: "Essential, preference and advertising cookies used on SewaNadu, and how to opt out.",
-      },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: "/cookies" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: "/cookies" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Cookie Policy — SewaNadu",
+      description:
+        "Which cookies and local browser storage SewaNadu uses for theme, language, and saved checklists, and how to control or remove them.",
+      path: "/cookies",
+      type: "article",
+      ogTitle: "Cookie Policy — SewaNadu",
+      ogDescription: "Essential, preference, and optional advertising cookies used on SewaNadu, and how to opt out.",
+    }),
   component: () => (
     <LegalPage
       title="Cookie Policy"

@@ -1,26 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LegalPage from "@/components/LegalPage";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/terms")({
-  head: () => ({
-    meta: [
-      { title: "Terms & Conditions — SewaNadu" },
-      {
-        name: "description",
-        content:
-          "The terms governing use of SewaNadu, an independent guide to Indian government service documents, eligibility and application procedures.",
-      },
-      { property: "og:title", content: "Terms & Conditions — SewaNadu" },
-      {
-        property: "og:description",
-        content: "Acceptable use, accuracy limits, intellectual property and liability terms for SewaNadu.",
-      },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: "/terms" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: "/terms" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Terms & Conditions — SewaNadu",
+      description:
+        "Terms governing use of SewaNadu, an independent guide to Indian government service documents, eligibility, and application procedures.",
+      path: "/terms",
+      type: "article",
+      ogTitle: "Terms & Conditions — SewaNadu",
+      ogDescription: "Acceptable use, accuracy limits, intellectual property, and liability terms for SewaNadu.",
+    }),
   component: () => (
     <LegalPage
       title="Terms & Conditions"

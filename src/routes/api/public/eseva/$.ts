@@ -7,6 +7,7 @@ export const Route = createFileRoute("/api/public/eseva/$")({
       GET: ({ request }) => handleESevaRequest(request),
       POST: ({ request }) => handleESevaRequest(request),
       DELETE: ({ request }) => handleESevaRequest(request),
+      OPTIONS: ({ request }) => handleESevaRequest(request),
     },
   },
 });

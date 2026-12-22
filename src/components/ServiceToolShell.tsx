@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, ExternalLink, Info, Scale } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, ExternalLink, Info, Scale, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/ThemeToggle";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -75,6 +75,16 @@ export default function ServiceToolShell({
             </Button>
             <Button variant="ghost" asChild className="hidden md:inline-flex">
               <Link to="/civic-exchange">Civic Exchange</Link>
+            </Button>
+            <Button
+              variant="outline"
+              asChild
+              className="border-public-blue/30 bg-public-blue-soft text-public-blue hover:bg-public-blue hover:text-white px-2.5 sm:px-3 shrink-0"
+            >
+              <Link to="/build" aria-label="Builder Studio">
+                <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Builder Studio</span>
+              </Link>
             </Button>
             <Button
               variant={isRti ? "default" : "ghost"}

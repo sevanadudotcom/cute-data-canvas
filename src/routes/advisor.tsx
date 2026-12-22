@@ -2,23 +2,24 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertCircle, ArrowLeft, BadgeCheck, CalendarClock, CheckCircle2, FileText,
-  IndianRupee, ListOrdered, Loader2, MapPin, Scale, Sparkles,
+  IndianRupee, ListOrdered, Loader2, MapPin, Scale, Sparkles, Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { JURISDICTIONS } from "@/services-data";
 import { getAiServiceAdvice, type AdvisorResult } from "@/lib/advisor.functions";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/advisor")({
-  head: () => ({
-    meta: [
-      { title: "AI Service Advisor — SewaNadu" },
-      { name: "description", content: "Describe your situation in your own words and get AI-recommended Indian government services with the documents, fees and next steps explained." },
-      { property: "og:title", content: "AI Service Advisor — SewaNadu" },
-      { property: "og:description", content: "Describe your situation and get AI-recommended government services with clear next steps." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Service Advisor — Find Right e-Service | SewaNadu",
+      description:
+        "Describe your situation in plain language to find matching Indian government services with documents, fees, and next steps explained.",
+      path: "/advisor",
+      ogTitle: "Service Advisor — Find the Right Indian e-Service | SewaNadu",
+      ogDescription:
+        "Describe your need and get matching Indian central and state services with documents, fees, and official next steps.",
+    }),
   component: AdvisorPage,
 });
 
@@ -75,9 +76,15 @@ function AdvisorPage() {
               <span className="block truncate text-[10px] font-semibold uppercase text-charcoal-500">Independent citizen service guide</span>
             </span>
           </Link>
-          <nav className="flex items-center gap-1" aria-label="Service tools">
+          <nav className="flex items-center gap-1.5" aria-label="Service tools">
             <Button variant="ghost" asChild className="hidden sm:inline-flex">
               <Link to="/"><ArrowLeft /> Services</Link>
+            </Button>
+            <Button variant="outline" asChild className="border-public-blue/30 bg-public-blue-soft text-public-blue hover:bg-public-blue hover:text-white px-2.5 sm:px-3 shrink-0">
+              <Link to="/build" aria-label="Builder Studio">
+                <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Builder Studio</span>
+              </Link>
             </Button>
             <Button variant="default" asChild className="bg-public-blue text-on-primary hover:bg-public-blue-hover">
               <Link to="/advisor"><Sparkles /><span className="hidden sm:inline">AI advisor</span></Link>

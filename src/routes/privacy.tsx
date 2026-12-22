@@ -1,27 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LegalPage from "@/components/LegalPage";
+import { buildSeoHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => ({
-    meta: [
-      { title: "Privacy Policy — SewaNadu Citizen e-Service Guide" },
-      {
-        name: "description",
-        content:
-          "How SewaNadu handles browser storage, cookies, analytics and third-party advertising (including Google AdSense) for visitors in India.",
-      },
-      { property: "og:title", content: "Privacy Policy — SewaNadu" },
-      {
-        property: "og:description",
-        content:
-          "Our privacy practices: local browser storage, cookies, Google AdSense and third-party vendor disclosures.",
-      },
-      { property: "og:type", content: "article" },
-      { property: "og:url", content: "/privacy" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: "/privacy" }],
-  }),
+  head: () =>
+    buildSeoHead({
+      title: "Privacy Policy — SewaNadu",
+      description:
+        "How SewaNadu handles browser storage, cookies, analytics, and third-party advertising (including Google AdSense) for visitors in India.",
+      path: "/privacy",
+      type: "article",
+      ogTitle: "Privacy Policy — SewaNadu",
+      ogDescription:
+        "Our privacy practices: local browser storage, cookies, Google AdSense, and third-party vendor disclosures.",
+    }),
   component: () => (
     <LegalPage
       title="Privacy Policy"

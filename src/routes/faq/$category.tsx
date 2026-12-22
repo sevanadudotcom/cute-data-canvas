@@ -2,6 +2,7 @@ import { createFileRoute, ClientOnly } from "@tanstack/react-router";
 import React, { Suspense } from "react";
 import PortalSSRPreRender from "@/components/PortalSSRPreRender";
 import { normalizeFaqCategory, type FaqCategoryId } from "@/lib/deep-link";
+import { buildSeoHead } from "@/lib/seo";
 
 const App = React.lazy(() => import("@/App"));
 
@@ -35,18 +36,12 @@ export const Route = createFileRoute("/faq/$category")({
     const canonicalPath =
       faqCategory === "all" ? "/faq" : `/faq/${encodeURIComponent(faqCategory)}`;
 
-    return {
-      meta: [
-        { title: `${meta.title} — SewaNadu Help Center` },
-        { name: "description", content: meta.desc },
-        { property: "og:title", content: `${meta.title} — SewaNadu` },
-        { property: "og:description", content: meta.desc },
-        { property: "og:type", content: "website" },
-        { property: "og:url", content: canonicalPath },
-        { name: "twitter:card", content: "summary_large_image" },
-      ],
-      links: [{ rel: "canonical", href: canonicalPath }],
-    };
+    return buildSeoHead({
+      title: `${meta.title} | SewaNadu`,
+      description: meta.desc,
+      path: canonicalPath,
+      ogTitle: `${meta.title} — SewaNadu`,
+    });
   },
   component: FaqCategoryPage,
 });

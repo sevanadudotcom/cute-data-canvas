@@ -171,8 +171,9 @@ export default function PortalSSRPreRender() {
           </div>
         </div>
 
-        <nav className="flex items-center gap-4 text-xs font-bold text-charcoal-700">
+        <nav className="flex flex-wrap items-center gap-4 text-xs font-bold text-charcoal-700">
           <a href="/civic-exchange" className="hover:text-brand-coral-text transition">Civic Exchange</a>
+          <a href="/build" className="text-public-blue hover:underline transition">Builder Studio</a>
           <a href="/guides" className="hover:text-brand-coral-text transition">Citizen Guides</a>
           <a href="/rti" className="hover:text-brand-coral-text transition">RTI Simulator</a>
           <a href="/status" className="hover:text-brand-coral-text transition">Status Tracker</a>
@@ -610,6 +611,8 @@ export default function PortalSSRPreRender() {
             </div>
             <div className="flex flex-wrap justify-center gap-4 text-charcoal-700 font-semibold">
               <a href="/civic-exchange" className="hover:text-brand-coral-text transition">Civic Exchange</a>
+              <a href="/build" className="hover:text-brand-coral-text transition">Builder Studio</a>
+              <a href="/developers" className="hover:text-brand-coral-text transition">Open API</a>
               <a href="/guides" className="hover:text-brand-coral-text transition">Citizen Guides</a>
               <a href="/rti" className="hover:text-brand-coral-text transition">RTI Portal</a>
               <a href="/status" className="hover:text-brand-coral-text transition">Status Checker</a>

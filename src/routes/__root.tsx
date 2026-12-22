@@ -40,7 +40,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
 
@@ -84,11 +84,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "SewaNadu — Indian Citizen e-Service Directory & Statutory Guide" },
+      { title: "SewaNadu — Indian Citizen e-Service Directory" },
       {
         name: "description",
         content:
-          "Authoritative citizen directory of Indian Central and State government e-services: comprehensive document checklists, statutory RTSA timelines, eligibility criteria, RTI drafting guide, and verified .gov.in portals.",
+          "Independent directory of Indian central and state e-services with document checklists, statutory RTSA timelines, RTI guides, and .gov.in portals.",
       },
       { name: "author", content: "SewaNadu" },
       ...(VALID_ADSENSE_PUB_ID
@@ -99,11 +99,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "Mediapartners-Google", content: "index, follow" },
       { name: "AdsBot-Google", content: "index, follow" },
       { name: "format-detection", content: "telephone=no" },
-      { property: "og:title", content: "SewaNadu — Indian Citizen e-Service Directory & Statutory Guide" },
+      { property: "og:title", content: "SewaNadu — Indian Citizen e-Service Directory" },
       {
         property: "og:description",
         content:
-          "Comprehensive Indian government services directory with verified document lists, statutory citizen charters, and direct links to official .gov.in portals.",
+          "Independent directory of Indian central and state e-services with document checklists, statutory RTSA timelines, RTI guides, and .gov.in portals.",
       },
       { property: "og:type", content: "website" },
       { property: "og:image", content: "https://sewanadu.in/og-image.png" },
@@ -120,7 +120,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "twitter:description",
         content:
-          "Comprehensive Indian government services directory with verified document lists, statutory citizen charters, and direct links to official .gov.in portals.",
+          "Independent directory of Indian central and state e-services with document checklists, statutory RTSA timelines, RTI guides, and .gov.in portals.",
       },
       { name: "twitter:image", content: "https://sewanadu.in/og-image.png" },
       {
@@ -176,15 +176,23 @@ function RootShell({ children }: { children: React.ReactNode }) {
         "@id": "https://sewanadu.in/#organization",
         "name": "SewaNadu Citizen Information Forum",
         "url": "https://sewanadu.in",
-        "logo": "https://sewanadu.in/favicon.ico",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://sewanadu.in/pwa-512x512.png",
+          "width": 512,
+          "height": 512,
+        },
+        "image": "https://sewanadu.in/og-image.png",
         "description": "Independent citizen-centric digital public goods directory providing verified operational guidelines for Indian Central and State government services.",
       },
       {
         "@type": "WebApplication",
         "@id": "https://sewanadu.in/#webapp",
         "name": "SewaNadu e-Service Navigator",
+        "url": "https://sewanadu.in",
         "applicationCategory": "GovernmentApplication",
         "operatingSystem": "All",
+        "description": "Browse Indian central and state e-services, document checklists, statutory RTSA timelines, RTI drafts, and civic grievance portals.",
         "offers": {
           "@type": "Offer",
           "price": "0",

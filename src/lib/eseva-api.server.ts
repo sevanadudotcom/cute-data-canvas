@@ -1,4 +1,6 @@
-import { officialServicesList } from "@/services-data";
+import { officialServicesList, JURISDICTIONS } from "@/services-data";
+import { STATE_GRIEVANCE_DIRECTORY } from "@/data/state-grievance-directory";
+import { CITIZEN_GUIDES, ESEVA_GLOSSARY } from "@/data/citizen-guides";
 import type { ESevaService } from "@/types";
 
 const officialServices: ESevaService[] = officialServicesList;
@@ -550,21 +552,270 @@ const citizenDiscussions: DiscussionThread[] = [
 // ---------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------
-const json = (data: unknown, status = 200) =>
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+const json = (data: unknown, status = 200, cacheSeconds = 0) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      ...CORS_HEADERS,
+      ...(cacheSeconds > 0 ? { "Cache-Control": `public, max-age=${cacheSeconds}` } : {}),
+    },
   });
+
+function buildOpenApiSpec(origin: string) {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "SewaNadu Open Civic Infrastructure API",
+      version: "1.0.0",
+      description:
+        "Public, zero-PII, read-only citizen service registries, 36-state grievance & RTSA directories, bilingual civic guides, and stateless classification endpoints for building open public-interest applications in India.",
+      license: {
+        name: "Open Public-Interest Data (Attribution Required)",
+        url: "https://sewanadu.in/terms",
+      },
+    },
+    servers: [
+      { url: origin, description: "Current SewaNadu Instance" },
+      { url: "https://sewanadu.in", description: "Production Canonical Endpoint" },
+    ],
+    paths: {
+      "/api/public/eseva/manifest": {
+        get: {
+          summary: "Infrastructure discovery manifest",
+          description: "Returns dataset counts, supported languages, API version, and public endpoints.",
+          responses: { "200": { description: "JSON manifest" } },
+        },
+      },
+      "/api/public/eseva/services": {
+        get: {
+          summary: "List or filter Indian citizen e-services",
+          parameters: [
+            { name: "q", in: "query", schema: { type: "string" }, description: "Keyword search across title, description, and required documents" },
+            { name: "category", in: "query", schema: { type: "string" }, description: "Category filter (e.g. IDENTITY, FINANCE, WELFARE, LAND)" },
+            { name: "state", in: "query", schema: { type: "string" }, description: "Jurisdiction id (e.g. karnataka, maharashtra, central)" },
+            { name: "limit", in: "query", schema: { type: "integer" }, description: "Maximum number of results to return" },
+          ],
+          responses: { "200": { description: "Array of citizen e-service records" } },
+        },
+      },
+      "/api/public/eseva/services/{id}": {
+        get: {
+          summary: "Fetch single e-service dossier",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Service object" }, "404": { description: "Not found" } },
+        },
+      },
+      "/api/public/eseva/jurisdictions": {
+        get: {
+          summary: "36 States & UTs official grievance, RTSA & e-District directory",
+          parameters: [
+            { name: "type", in: "query", schema: { type: "string", enum: ["all", "state", "ut"] } },
+            { name: "q", in: "query", schema: { type: "string" } },
+          ],
+          responses: { "200": { description: "Jurisdictions list with official .gov.in portals" } },
+        },
+      },
+      "/api/public/eseva/guides": {
+        get: {
+          summary: "Bilingual citizen handbooks & e-Seva glossary",
+          parameters: [{ name: "category", in: "query", schema: { type: "string" } }],
+          responses: { "200": { description: "Guides and glossary dataset" } },
+        },
+      },
+      "/api/public/eseva/civic-analyze": {
+        post: {
+          summary: "Stateless civic issue classifier (zero PII stored)",
+          description: "Strips personal identifiers (phone, email, Aadhaar, PAN) and returns responsible authority tier, charter, SLA, and recommended .gov.in action.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text"],
+                  properties: {
+                    text: { type: "string", example: "Streetlights on Ward 14 main road have been out for 10 days" },
+                    jurisdictionName: { type: "string", example: "Karnataka" },
+                    language: { type: "string", example: "en" },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": { description: "Anonymized classification report" } },
+        },
+      },
+      "/api/public/eseva/translate-batch": {
+        post: {
+          summary: "Batch translate UI strings across 11 Indian languages",
+          responses: { "200": { description: "Map of original to translated strings" } },
+        },
+      },
+    },
+  };
+}
 
 export async function handleESevaRequest(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/public\/eseva/, "").replace(/\/$/, "");
   const method = request.method.toUpperCase();
+
+  if (method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
   const body: any =
     method === "GET" || method === "DELETE" ? {} : await request.json().catch(() => ({}));
 
-  // 1. Services
-  if (path === "/services" && method === "GET") return json(officialServices);
+  // 0. Open Infrastructure Manifest & OpenAPI 3.1 Spec
+  if (path === "/manifest" && method === "GET") {
+    const categories = Array.from(new Set(officialServices.map((s) => s.category))).sort();
+    return json(
+      {
+        name: "SewaNadu Open Civic Infrastructure",
+        version: "1.0.0",
+        status: "public-read-open",
+        authenticationRequired: false,
+        personalDataCollected: false,
+        corsEnabled: true,
+        supportedLanguages: Object.entries(LANGUAGE_FULL_NAMES).map(([code, name]) => ({
+          code,
+          name,
+        })),
+        datasets: {
+          services: officialServices.length,
+          categories,
+          jurisdictions: JURISDICTIONS.length,
+          grievancePortals: STATE_GRIEVANCE_DIRECTORY.length,
+          citizenGuides: CITIZEN_GUIDES.length,
+          glossaryTerms: ESEVA_GLOSSARY.length,
+        },
+        endpoints: {
+          manifest: "/api/public/eseva/manifest",
+          openapi: "/api/public/eseva/openapi.json",
+          services: "/api/public/eseva/services",
+          serviceById: "/api/public/eseva/services/{id}",
+          jurisdictions: "/api/public/eseva/jurisdictions",
+          guides: "/api/public/eseva/guides",
+          discussions: "/api/public/eseva/discussions",
+          news: "/api/public/eseva/news?state=Karnataka&lang=en",
+          civicAnalyze: "/api/public/eseva/civic-analyze",
+          translateBatch: "/api/public/eseva/translate-batch",
+        },
+      },
+      200,
+      300,
+    );
+  }
+
+  if (path === "/openapi.json" && method === "GET") {
+    return json(buildOpenApiSpec(url.origin), 200, 300);
+  }
+
+  // 1. Services (supports optional q, category, state, limit query params)
+  if (path === "/services" && method === "GET") {
+    const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+    const category = (url.searchParams.get("category") || "").trim().toUpperCase();
+    const state = (url.searchParams.get("state") || "").trim().toLowerCase();
+    const rawLimit = Number(url.searchParams.get("limit") || "0");
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1500) : 0;
+
+    const hasFilters = Boolean(q || category || state || limit > 0);
+    if (!hasFilters) {
+      return json(officialServices, 200, 300);
+    }
+
+    let filtered = officialServices;
+    if (category && category !== "ALL") {
+      filtered = filtered.filter((s) => String(s.category).toUpperCase() === category);
+    }
+    if (state && state !== "all") {
+      if (state === "central") {
+        filtered = filtered.filter((s) => !s.jurisdictionId);
+      } else {
+        filtered = filtered.filter((s) => (s.jurisdictionId || "").toLowerCase() === state);
+      }
+    }
+    if (q) {
+      filtered = filtered.filter(
+        (s) =>
+          s.title.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q) ||
+          s.documentsRequired.some((d) => d.toLowerCase().includes(q)) ||
+          s.id.toLowerCase().includes(q),
+      );
+    }
+    if (limit > 0) {
+      filtered = filtered.slice(0, limit);
+    }
+    return json(filtered, 200, 120);
+  }
+
+  // 1b. Single service dossier by id
+  if (path.startsWith("/services/") && method === "GET") {
+    const id = decodeURIComponent(path.replace(/^\/services\//, "")).trim();
+    const found = officialServices.find((s) => s.id === id);
+    if (!found) {
+      return json({ error: `Service not found: ${id}` }, 404);
+    }
+    return json(found, 200, 300);
+  }
+
+  // 1c. 36 States & UTs Official Grievance & RTSA Directory
+  if (path === "/jurisdictions" && method === "GET") {
+    const type = (url.searchParams.get("type") || "all").toLowerCase();
+    const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+    let list = STATE_GRIEVANCE_DIRECTORY;
+    if (type === "state") list = list.filter((e) => !e.isUT);
+    if (type === "ut") list = list.filter((e) => e.isUT);
+    if (q) {
+      list = list.filter(
+        (e) =>
+          e.name.toLowerCase().includes(q) ||
+          e.short.toLowerCase().includes(q) ||
+          e.grievancePortalName.toLowerCase().includes(q) ||
+          e.rtsaActName.toLowerCase().includes(q),
+      );
+    }
+    return json(
+      {
+        count: list.length,
+        centralEscalation: {
+          name: "CPGRAMS (Centralized Public Grievance Redress and Monitoring System)",
+          url: "https://pgportal.gov.in/",
+          rtiPortalUrl: "https://rtionline.gov.in/",
+        },
+        jurisdictions: list,
+      },
+      200,
+      300,
+    );
+  }
+
+  // 1d. Citizen Editorial Guides & e-Seva Glossary
+  if (path === "/guides" && method === "GET") {
+    const category = (url.searchParams.get("category") || "").trim().toLowerCase();
+    const guides = category
+      ? CITIZEN_GUIDES.filter((g) => g.category.toLowerCase() === category)
+      : CITIZEN_GUIDES;
+    return json(
+      {
+        guidesCount: guides.length,
+        glossaryCount: ESEVA_GLOSSARY.length,
+        guides,
+        glossary: ESEVA_GLOSSARY,
+      },
+      200,
+      300,
+    );
+  }
 
   // 2. Translate single or batch
   if (path === "/translate" && method === "POST") {

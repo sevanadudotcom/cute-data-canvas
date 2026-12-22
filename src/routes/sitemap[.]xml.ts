@@ -20,21 +20,17 @@ function escapeXml(value: string): string {
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
-      GET: async ({ request }: { request: Request }) => {
-        let baseUrl = "https://sewanadu.in";
-        try {
-          if (request && request.url) {
-            const parsed = new URL(request.url);
-            baseUrl = `${parsed.protocol}//${parsed.host}`;
-          }
-        } catch {
-          // fallback to canonical domain
-        }
+      GET: async () => {
+        const baseUrl = "https://sewanadu.in";
+        const lastmod = new Date().toISOString().split("T")[0];
 
         const staticEntries: SitemapEntry[] = [
           { path: "/", changefreq: "daily", priority: "1.0" },
           { path: "/civic-exchange", changefreq: "daily", priority: "0.9" },
+          { path: "/build", changefreq: "daily", priority: "0.9" },
+          { path: "/developers", changefreq: "weekly", priority: "0.9" },
           { path: "/guides", changefreq: "daily", priority: "0.9" },
+          { path: "/advisor", changefreq: "weekly", priority: "0.85" },
           { path: "/faq", changefreq: "weekly", priority: "0.8" },
           { path: "/faq/documents", changefreq: "weekly", priority: "0.7" },
           { path: "/faq/status", changefreq: "weekly", priority: "0.7" },
@@ -71,6 +67,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           [
             `  <url>`,
             `    <loc>${escapeXml(`${baseUrl}${e.path}`)}</loc>`,
+            `    <lastmod>${lastmod}</lastmod>`,
             e.changefreq ? `    <changefreq>${e.changefreq}</changefreq>` : null,
             e.priority ? `    <priority>${e.priority}</priority>` : null,
             `  </url>`,

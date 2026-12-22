@@ -23,8 +23,8 @@ Allow: /
 User-agent: Bingbot
 Allow: /
 
-# Disallow scrapers from private API endpoints
-Disallow: /api/private/
+# Disallow crawling of JSON API endpoints
+Disallow: /api/
 
 # XML Sitemap
 Sitemap: https://sewanadu.in/sitemap.xml
